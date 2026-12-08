@@ -1,3 +1,4 @@
+import { lazy, Suspense } from "react";
 import {
     Routes,
     Route,
@@ -7,21 +8,25 @@ import {
 
 import Navbar from "./components/Navbar";
 import ProtectedRoute from "./components/ProtectedRoute";
+import ErrorBoundary from "./components/ErrorBoundary";
+import Loading from "./components/Loading";
 
 import Home from "./pages/Home";
 import Login from "./pages/Login";
-import Dashboard from "./pages/Dashboard";
-import Analyze from "./pages/Analyze";
-import Report from "./pages/Report";
-import History from "./pages/History";
-import RankTracker from "./pages/RankTracker";
-import RankDetail from "./pages/RankDetail";
 
 import { Toaster } from "react-hot-toast";
 import { useApp } from "./context/AppContext";
 
+// Signed-in pages are loaded on demand so visitors to the landing page download less
+const Dashboard = lazy(() => import("./pages/Dashboard"));
+const Analyze = lazy(() => import("./pages/Analyze"));
+const Report = lazy(() => import("./pages/Report"));
+const History = lazy(() => import("./pages/History"));
+const RankTracker = lazy(() => import("./pages/RankTracker"));
+const RankDetail = lazy(() => import("./pages/RankDetail"));
+
 export default function App() {
-    const { user, loading } = useApp();
+    const { loading } = useApp();
     const location = useLocation();
 
     const hideNavbar = ["/login", "/register"].includes(
@@ -30,91 +35,82 @@ export default function App() {
 
     // Wait until AppContext finishes checking the saved token
     if (loading) {
-        return (
-            <div className="min-h-screen flex justify-center items-center bg-dark-900">
-                <div className="w-10 h-10 border-2 border-primary border-t-transparent rounded-full animate-spin" />
-            </div>
-        );
+        return <Loading />;
     }
 
     return (
         <>
-            <Toaster />
+            <Toaster
+                toastOptions={{
+                    style: {
+                        background: "var(--card)",
+                        color: "var(--foreground)",
+                        border: "1px solid var(--border)",
+                    },
+                }}
+            />
 
             {!hideNavbar && <Navbar />}
 
-            <Routes>
-                {/* Public route */}
-                <Route path="/" element={<Home />} />
+            {/* Keyed by path so an error on one page clears when navigating away */}
+            <ErrorBoundary key={location.pathname}>
+                <Suspense fallback={<Loading />}>
+                    <Routes>
+                        {/* Public route */}
+                        <Route path="/" element={<Home />} />
 
-                {/* Auth routes */}
-                <Route
-                    path="/login"
-                    element={
-                        user ? (
-                            <Navigate
-                                to="/dashboard"
-                                replace
+                        {/* Auth routes (they redirect signed-in users themselves) */}
+                        <Route
+                            path="/login"
+                            element={<Login state="login" />}
+                        />
+
+                        <Route
+                            path="/register"
+                            element={<Login state="register" />}
+                        />
+
+                        {/* Protected routes */}
+                        <Route element={<ProtectedRoute />}>
+                            <Route
+                                path="/dashboard"
+                                element={<Dashboard />}
                             />
-                        ) : (
-                            <Login state="login" />
-                        )
-                    }
-                />
 
-                <Route
-                    path="/register"
-                    element={
-                        user ? (
-                            <Navigate
-                                to="/dashboard"
-                                replace
+                            <Route
+                                path="/analyze"
+                                element={<Analyze />}
                             />
-                        ) : (
-                            <Login state="register" />
-                        )
-                    }
-                />
 
-                {/* Protected routes */}
-                <Route element={<ProtectedRoute />}>
-                    <Route
-                        path="/dashboard"
-                        element={<Dashboard />}
-                    />
+                            <Route
+                                path="/report/:id"
+                                element={<Report />}
+                            />
 
-                    <Route
-                        path="/analyze"
-                        element={<Analyze />}
-                    />
+                            <Route
+                                path="/history"
+                                element={<History />}
+                            />
 
-                    <Route
-                        path="/report/:id"
-                        element={<Report />}
-                    />
+                            <Route
+                                path="/rank-tracker"
+                                element={<RankTracker />}
+                            />
 
-                    <Route
-                        path="/history"
-                        element={<History />}
-                    />
+                            <Route
+                                path="/rank/:id"
+                                element={<RankDetail />}
+                            />
+                        </Route>
 
-                    <Route
-                        path="/rank-tracker"
-                        element={<RankTracker />}
-                    />
-
-                    <Route
-                        path="/rank/:id"
-                        element={<RankDetail />}
-                    />
-                </Route>
-
-                {/* Optional: catch unknown URLs */}
-                <Route
-                    path="*"
-                    element={<Navigate to="/" replace />}
-                />
-            </Routes>
+                        {/* Optional: catch unknown URLs */}
+                        <Route
+                            path="*"
+                            element={<Navigate to="/" replace />}
+                        />
+                    </Routes>
+                </Suspense>
+            </ErrorBoundary>
         </>
     );
 }

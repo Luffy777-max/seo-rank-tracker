@@ -1,18 +1,20 @@
+/* eslint-disable react-refresh/only-export-components */
 import {
     createContext,
+    useCallback,
     useContext,
     useEffect,
     useMemo,
     useState,
 } from "react";
 import axios, { type AxiosInstance } from "axios";
+import { toast } from "react-hot-toast";
+import type { User } from "../types";
+import { getErrorMessage } from "../lib/utils";
 
-interface User {
-    id: string;
-    name: string;
-    email: string;
-    plan: string;
-    analytics?: number;
+interface AuthResult {
+    success: boolean;
+    message?: string;
 }
 
 interface AppContextType {
@@ -20,16 +22,11 @@ interface AppContextType {
     token: string | null;
     loading: boolean;
     api: AxiosInstance;
-    login: (
-        email: string,
-        password: string
-    ) => Promise<{ success: boolean; message?: string }>;
-    register: (
-        name: string,
-        email: string,
-        password: string
-    ) => Promise<{ success: boolean; message?: string }>;
+    login: (email: string, password: string) => Promise<AuthResult>;
+    register: (name: string, email: string, password: string) => Promise<AuthResult>;
     logout: () => void;
+    // Re-reads the account, e.g. to update the analyses left today
+    refreshUser: () => Promise<void>;
 }
 
 const BACKEND_URL =
@@ -42,7 +39,16 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     const [token, setToken] = useState<string | null>(
         localStorage.getItem("token")
     );
-    const [loading, setLoading] = useState(true);
+    // Only wait on startup when there is a saved session to verify
+    const [loading, setLoading] = useState(
+        () => localStorage.getItem("token") !== null
+    );
+
+    const logout = useCallback(() => {
+        localStorage.removeItem("token");
+        setToken(null);
+        setUser(null);
+    }, []);
 
     // Create Axios instance only once
     const api = useMemo(() => {
@@ -60,120 +66,151 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
             return config;
         });
 
+        // A rejected token means the session expired: sign out instead of failing silently
+        instance.interceptors.response.use(
+            (response) => response,
+            (error) => {
+                const sentToken = Boolean(error.config?.headers?.Authorization);
+
+                if (error.response?.status === 401 && sentToken) {
+                    if (localStorage.getItem("token")) {
+                        toast.error("Your session has expired. Please sign in again.", {
+                            id: "session-expired",
+                        });
+                    }
+                    logout();
+                }
+
+                return Promise.reject(error);
+            }
+        );
+
         return instance;
-    }, []);
+    }, [logout]);
 
-    const loadUser = async () => {
-        if (!token) {
-            setUser(null);
-            setLoading(false);
-            return;
-        }
-
+    const refreshUser = useCallback(async () => {
         try {
             const { data } = await api.get("/api/auth/user");
 
             if (data.success) {
                 setUser(data.user);
-            } else {
-                localStorage.removeItem("token");
-                setToken(null);
-                setUser(null);
             }
-        } catch (error) {
-            localStorage.removeItem("token");
-            setToken(null);
-            setUser(null);
-        } finally {
-            setLoading(false);
+        } catch {
+            // Keep showing the last known account details
         }
-    };
+    }, [api]);
 
+    // Verify the saved session when the app starts
     useEffect(() => {
-        loadUser();
-    }, [token]);
+        if (!token) return;
 
-    const login = async (email: string, password: string) => {
-        try {
-            const res = await api.post("/api/auth/login", {
-                email,
-                password,
+        let cancelled = false;
+
+        api.get("/api/auth/user")
+            .then(({ data }) => {
+                if (cancelled) return;
+                if (data.success) {
+                    setUser(data.user);
+                } else {
+                    logout();
+                }
+            })
+            .catch((error) => {
+                if (cancelled) return;
+                // 401 is handled by the interceptor. Stay signed in through network
+                // hiccups, but drop a session whose account no longer exists.
+                if (error.response?.status === 404) {
+                    logout();
+                } else if (!error.response) {
+                    toast.error("Can't reach the server. Some data may not load.", {
+                        id: "server-unreachable",
+                    });
+                }
+            })
+            .finally(() => {
+                // Always stop waiting, even if this check was superseded by a sign-out
+                setLoading(false);
             });
 
-            if (res.data.success) {
-                const newToken = res.data.token;
+        return () => {
+            cancelled = true;
+        };
+    }, [token, api, logout]);
 
-                localStorage.setItem("token", newToken);
-                setToken(newToken);
-                setUser(res.data.user);
+    const startSession = useCallback((newToken: string, newUser: User) => {
+        localStorage.setItem("token", newToken);
+        setToken(newToken);
+        setUser(newUser);
+    }, []);
 
-                return { success: true };
+    const login = useCallback(
+        async (email: string, password: string): Promise<AuthResult> => {
+            try {
+                const res = await api.post("/api/auth/login", {
+                    email,
+                    password,
+                });
+
+                if (res.data.success) {
+                    startSession(res.data.token, res.data.user);
+                    return { success: true };
+                }
+
+                return {
+                    success: false,
+                    message: res.data.message,
+                };
+            } catch (error) {
+                return {
+                    success: false,
+                    message: getErrorMessage(error, "Login failed"),
+                };
             }
+        },
+        [api, startSession]
+    );
 
-            return {
-                success: false,
-                message: res.data.message,
-            };
-        } catch (error: any) {
-            return {
-                success: false,
-                message:
-                    error.response?.data?.message || "Login failed",
-            };
-        }
-    };
+    const register = useCallback(
+        async (name: string, email: string, password: string): Promise<AuthResult> => {
+            try {
+                const res = await api.post("/api/auth/register", {
+                    name,
+                    email,
+                    password,
+                });
 
-    const register = async (
-        name: string,
-        email: string,
-        password: string
-    ) => {
-        try {
-            const res = await api.post("/api/auth/register", {
-                name,
-                email,
-                password,
-            });
+                if (res.data.success) {
+                    startSession(res.data.token, res.data.user);
+                    return { success: true };
+                }
 
-            if (res.data.success) {
-                const newToken = res.data.token;
-
-                localStorage.setItem("token", newToken);
-                setToken(newToken);
-                setUser(res.data.user);
-
-                return { success: true };
+                return {
+                    success: false,
+                    message: res.data.message,
+                };
+            } catch (error) {
+                return {
+                    success: false,
+                    message: getErrorMessage(error, "Registration failed"),
+                };
             }
+        },
+        [api, startSession]
+    );
 
-            return {
-                success: false,
-                message: res.data.message,
-            };
-        } catch (error: any) {
-            return {
-                success: false,
-                message:
-                    error.response?.data?.message ||
-                    "Registration failed",
-            };
-        }
-    };
-
-    const logout = () => {
-        localStorage.removeItem("token");
-        setToken(null);
-        setUser(null);
-    };
-
-    const value: AppContextType = {
-        user,
-        token,
-        loading,
-        api,
-        login,
-        register,
-        logout,
-    };
+    const value = useMemo<AppContextType>(
+        () => ({
+            user,
+            token,
+            loading,
+            api,
+            login,
+            register,
+            logout,
+            refreshUser,
+        }),
+        [user, token, loading, api, login, register, logout, refreshUser]
+    );
 
     return (
         <AppContext.Provider value={value}>

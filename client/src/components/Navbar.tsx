@@ -1,7 +1,7 @@
 import { Link, useNavigate, useLocation } from "react-router-dom";
 import { useTheme } from "../context/ThemeContext";
 import { Search, BarChart3, History, LogOut, Menu, X, Target, Sun, Moon, ChartNoAxesColumnIcon } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useApp } from "../context/AppContext";
 
 
@@ -12,12 +12,31 @@ export default function Navbar() {
     const location = useLocation();
     const [mobileOpen, setMobileOpen] = useState(false);
 
+    const loggingOut = useRef(false);
+
+    // Leave the signed-in page first and clear the session once the landing page is showing.
+    // Clearing it straight away would make ProtectedRoute bounce the visitor to /login instead.
     const handleLogout = () => {
-        logout();
+        if (location.pathname === "/") {
+            logout();
+            return;
+        }
+        loggingOut.current = true;
         navigate("/");
     };
 
-    const isActive = (path: string) => location.pathname === path;
+    useEffect(() => {
+        if (!loggingOut.current) return;
+        loggingOut.current = false;
+        logout();
+    }, [location.pathname, logout]);
+
+    // Detail pages highlight the section they belong to
+    const isActive = (path: string) => {
+        if (path === "/rank-tracker") return location.pathname === path || location.pathname.startsWith("/rank/");
+        if (path === "/history") return location.pathname === path || location.pathname.startsWith("/report/");
+        return location.pathname === path;
+    };
 
     const navLinks = [
         { path: "/dashboard", label: "Dashboard", icon: <BarChart3 size={18} /> },
@@ -40,7 +59,7 @@ export default function Navbar() {
                     {user && (
                         <div className="hidden md:flex items-center gap-1">
                             {navLinks.map((link) => (
-                                <Link key={link.path} to={link.path} className={`flex items-center gap-2 px-4 py-2 rounded-lg text-sm transition-all ${isActive(link.path) ? "bg-accent/5 text-accent font-medium" : "text-muted-foreground hover:text-foreground hover:bg-muted/80"}`}>
+                                <Link key={link.path} to={link.path} aria-current={isActive(link.path) ? "page" : undefined} className={`flex items-center gap-2 px-4 py-2 rounded-lg text-sm transition-all ${isActive(link.path) ? "bg-accent/5 text-accent font-medium" : "text-muted-foreground hover:text-foreground hover:bg-muted/80"}`}>
                                     {link.icon}
                                     {link.label}
                                 </Link>
@@ -82,10 +101,10 @@ export default function Navbar() {
 
                     {/* Mobile toggle container */}
                     <div className="flex items-center gap-2 md:hidden">
-                        <button onClick={() => setTheme(theme === "dark" ? "light" : "dark")} className="p-2 text-muted-foreground hover:text-foreground hover:bg-muted rounded-full transition-colors">
+                        <button onClick={() => setTheme(theme === "dark" ? "light" : "dark")} className="p-2 text-muted-foreground hover:text-foreground hover:bg-muted rounded-full transition-colors" aria-label="Toggle theme">
                             {theme === "dark" ? <Sun size={18} /> : <Moon size={18} />}
                         </button>
-                        <button className="text-muted-foreground hover:text-foreground p-2" onClick={() => setMobileOpen(!mobileOpen)}>
+                        <button className="text-muted-foreground hover:text-foreground p-2" onClick={() => setMobileOpen(!mobileOpen)} aria-label={mobileOpen ? "Close menu" : "Open menu"} aria-expanded={mobileOpen}>
                             {mobileOpen ? <X size={24} /> : <Menu size={24} />}
                         </button>
                     </div>
