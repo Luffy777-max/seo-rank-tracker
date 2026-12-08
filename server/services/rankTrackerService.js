@@ -9,7 +9,7 @@ function getBrowserbase() {
   return new Browserbase({ apiKey });
 }
 
-function normalizeDomain(domain) {
+export function normalizeDomain(domain) {
   return domain
     .trim()
     .replace(/^https?:\/\//i, "")
@@ -19,11 +19,28 @@ function normalizeDomain(domain) {
     .toLowerCase();
 }
 
-function isMatchingDomain(resultDomain, targetDomain) {
+export function isMatchingDomain(resultDomain, targetDomain) {
   return (
     resultDomain === targetDomain ||
     resultDomain.endsWith(`.${targetDomain}`)
   );
+}
+
+// Adds one results page to the running list and numbers the positions.
+// Returns the first result that belongs to the target domain, if it is on this page.
+export function collectPageResults(allResults, pageResults, targetDomain, pageNumber) {
+  let found = null;
+
+  for (const result of pageResults) {
+    const resultData = { ...result, position: allResults.length + 1 };
+    allResults.push(resultData);
+
+    if (!found && isMatchingDomain(result.domain, targetDomain)) {
+      found = { ...resultData, page: pageNumber };
+    }
+  }
+
+  return found;
 }
 
 export async function rankTracker(keyword, targetDomain) {
@@ -226,16 +243,9 @@ export async function rankTracker(keyword, targetDomain) {
 
       if (!pageResults.length) break;
 
-      for (const result of pageResults) {
-        const position = allResults.length + 1;
-        const resultData = { ...result, position };
-        allResults.push(resultData);
-
-        if (isMatchingDomain(result.domain, cleanTarget)) {
-          found = { ...resultData, page: gPage };
-          break;
-        }
-      }
+      // Read the whole page even after finding the target, so competitors
+      // ranked just below it are captured too (previously a #1 site had none).
+      found = collectPageResults(allResults, pageResults, cleanTarget, gPage);
 
       if (!found) {
         await page.waitForTimeout(1500);

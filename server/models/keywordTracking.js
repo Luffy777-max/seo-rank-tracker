@@ -98,6 +98,11 @@ const keywordTrackingSchema = new mongoose.Schema({
         enum: ['pending', 'checking', 'completed', 'failed'],
         default: 'pending',
     },
+    // User-facing reason shown when the last check failed
+    error: {
+        type: String,
+        default: "",
+    },
 },{
     timestamps: true,
 });

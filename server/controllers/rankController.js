@@ -1,54 +1,56 @@
 import KeywordTracking from "../models/keywordTracking.js";
 import { keywordTracking } from "../services/keywordTrackingService.js";
+import { staleCutoff } from "../services/jobRecovery.js";
+import { parsePublicUrl, getDomain } from "../utils/url.js";
 
-// Get authenticated user ID (supports both req.userId and req.userID)
-const getAuthenticatedUserId = (req) => {
-    return req.userId || req.userID;
+const MAX_KEYWORD_LENGTH = 100;
+
+// Run a rank check without making the request wait for it
+const startBackgroundCheck = (tracking) => {
+    Promise.resolve()
+        .then(() => keywordTracking(tracking))
+        .catch((error) => {
+            console.error("Background keyword tracking error:", error);
+        });
 };
 
 // Add a keyword to track
 export const addKeyword = async (req, res) => {
     try {
-        const userId = getAuthenticatedUserId(req);
+        const userId = req.userId;
+        const { keyword, url } = req.body || {};
 
-        if (!userId) {
-            return res.status(401).json({
-                success: false,
-                message: "Unauthorized"
-            });
-        }
-
-        const { keyword, url } = req.body;
-
-        if (!keyword?.trim() || !url?.trim()) {
+        if (
+            typeof keyword !== "string" ||
+            typeof url !== "string" ||
+            !keyword.trim() ||
+            !url.trim()
+        ) {
             return res.status(400).json({
                 success: false,
                 message: "Keyword and URL are required"
             });
         }
 
-        let normalizedUrl;
-        let domain;
+        const normalizedKeyword = keyword.trim().replace(/\s+/g, " ").toLowerCase();
 
-        try {
-            normalizedUrl = /^https?:\/\//i.test(url.trim())
-                ? url.trim()
-                : `https://${url.trim()}`;
-
-            const urlObj = new URL(normalizedUrl);
-
-            domain = urlObj.hostname
-                .replace(/^www\./i, "")
-                .toLowerCase();
-
-        } catch {
+        if (normalizedKeyword.length > MAX_KEYWORD_LENGTH) {
             return res.status(400).json({
                 success: false,
-                message: "Invalid URL format"
+                message: `Keyword must be ${MAX_KEYWORD_LENGTH} characters or fewer`
             });
         }
 
-        const normalizedKeyword = keyword.trim().toLowerCase();
+        const urlObj = parsePublicUrl(url);
+
+        if (!urlObj) {
+            return res.status(400).json({
+                success: false,
+                message: "Please enter a valid public website URL"
+            });
+        }
+
+        const domain = getDomain(urlObj);
 
         const existing = await KeywordTracking.findOne({
             userId,
@@ -57,7 +59,7 @@ export const addKeyword = async (req, res) => {
         });
 
         if (existing) {
-            return res.status(400).json({
+            return res.status(409).json({
                 success: false,
                 message: "Keyword is already being tracked for this domain"
             });
@@ -66,7 +68,7 @@ export const addKeyword = async (req, res) => {
         const tracking = await KeywordTracking.create({
             userId,
             keyword: normalizedKeyword,
-            url: normalizedUrl,
+            url: urlObj.href,
             domain,
             status: "checking"
         });
@@ -78,43 +80,31 @@ export const addKeyword = async (req, res) => {
             tracking
         });
 
-        // Run ranking check in the background
-        Promise.resolve()
-            .then(() => keywordTracking(tracking))
-            .catch((error) => {
-                console.error("Background keyword tracking error:", error);
-            });
+        startBackgroundCheck(tracking);
 
     } catch (error) {
-        console.error("Add keyword error:", error);
-
         if (error.code === 11000) {
-            return res.status(400).json({
+            return res.status(409).json({
                 success: false,
                 message: "Keyword is already being tracked for this domain"
             });
         }
 
-        return res.status(500).json({
-            success: false,
-            message: "Internal server error"
-        });
+        console.error("Add keyword error:", error);
+
+        if (!res.headersSent) {
+            return res.status(500).json({
+                success: false,
+                message: "Internal server error"
+            });
+        }
     }
 };
 
 // Get all tracked keywords
 export const getKeywords = async (req, res) => {
     try {
-        const userId = getAuthenticatedUserId(req);
-
-        if (!userId) {
-            return res.status(401).json({
-                success: false,
-                message: "Unauthorized"
-            });
-        }
-
-        const keywords = await KeywordTracking.find({ userId })
+        const keywords = await KeywordTracking.find({ userId: req.userId })
             .sort({ createdAt: -1 })
             .select("-rankHistory");
 
@@ -136,11 +126,9 @@ export const getKeywords = async (req, res) => {
 // Get single keyword with full history
 export const getKeyword = async (req, res) => {
     try {
-        const userId = getAuthenticatedUserId(req);
-
         const tracking = await KeywordTracking.findOne({
             _id: req.params.id,
-            userId
+            userId: req.userId
         });
 
         if (!tracking) {
@@ -168,52 +156,61 @@ export const getKeyword = async (req, res) => {
 // Manually refresh keyword ranking
 export const refreshKeyword = async (req, res) => {
     try {
-        const userId = getAuthenticatedUserId(req);
+        const owned = { _id: req.params.id, userId: req.userId };
 
-        const tracking = await KeywordTracking.findOne({
-            _id: req.params.id,
-            userId
-        });
+        // Claim the check atomically so double clicks can't start two browser sessions.
+        // A check that has been "running" for too long is treated as dead and can be restarted.
+        const tracking = await KeywordTracking.findOneAndUpdate(
+            {
+                ...owned,
+                $or: [
+                    { status: { $ne: "checking" } },
+                    { updatedAt: { $lt: staleCutoff() } }
+                ]
+            },
+            { $set: { status: "checking", error: "" } },
+            { returnDocument: "after" }
+        );
 
         if (!tracking) {
+            if (await KeywordTracking.exists(owned)) {
+                return res.status(409).json({
+                    success: false,
+                    message: "A rank check is already running for this keyword"
+                });
+            }
+
             return res.status(404).json({
                 success: false,
                 message: "Keyword tracking not found"
             });
         }
 
-        tracking.status = "checking";
-        await tracking.save();
-
         res.json({
             success: true,
             message: "Rank check started"
         });
 
-        Promise.resolve()
-            .then(() => keywordTracking(tracking))
-            .catch((error) => {
-                console.error("Refresh tracking error:", error);
-            });
+        startBackgroundCheck(tracking);
 
     } catch (error) {
         console.error("Refresh keyword error:", error);
 
-        return res.status(500).json({
-            success: false,
-            message: "Server error"
-        });
+        if (!res.headersSent) {
+            return res.status(500).json({
+                success: false,
+                message: "Server error"
+            });
+        }
     }
 };
 
 // Delete tracked keyword
 export const deleteKeyword = async (req, res) => {
     try {
-        const userId = getAuthenticatedUserId(req);
-
         const tracking = await KeywordTracking.findOneAndDelete({
             _id: req.params.id,
-            userId
+            userId: req.userId
         });
 
         if (!tracking) {
@@ -241,11 +238,9 @@ export const deleteKeyword = async (req, res) => {
 // Toggle tracking active/inactive
 export const toggleTracking = async (req, res) => {
     try {
-        const userId = getAuthenticatedUserId(req);
-
         const tracking = await KeywordTracking.findOne({
             _id: req.params.id,
-            userId
+            userId: req.userId
         });
 
         if (!tracking) {

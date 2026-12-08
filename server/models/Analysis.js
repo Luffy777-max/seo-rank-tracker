@@ -103,9 +103,17 @@ const analysisSchema = new mongoose.Schema(
             enum: ["pending", "processing", "completed", "failed"],
             default: "pending",
         },
+        // User-facing reason shown when status is "failed"
+        error: {
+            type: String,
+            default: "",
+        },
     },
     { timestamps: true }
 );
+
+// Listing a user's analyses newest-first is the most common query
+analysisSchema.index({ userId: 1, createdAt: -1 });
 
 const Analysis = mongoose.model("Analysis", analysisSchema);
 
