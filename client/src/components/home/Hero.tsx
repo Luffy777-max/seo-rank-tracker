@@ -9,7 +9,8 @@ export default function Hero() {
 
     const handleQuickAnalyze = (e: React.SubmitEvent) => {
         e.preventDefault();
-        navigate(`/analyze?url=${encodeURIComponent(url)}`);
+        const target = url.trim();
+        navigate(target ? `/analyze?url=${encodeURIComponent(target)}` : "/analyze");
     };
 
     return (

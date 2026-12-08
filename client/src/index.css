@@ -12,6 +12,8 @@
 
     --color-primary: var(--primary);
     --color-primary-dark: var(--primary-dark);
+    /* Text placed on a primary-coloured surface */
+    --color-primary-foreground: var(--background);
     --color-accent: var(--accent);
 
     --color-success: var(--success);

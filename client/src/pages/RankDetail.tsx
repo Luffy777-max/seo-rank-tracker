@@ -1,229 +1,95 @@
-/* eslint-disable @typescript-eslint/no-explicit-any */
-import { useState, useEffect, useRef } from "react";
+import { useState, useEffect, useRef, useCallback, useMemo } from "react";
 import { useParams, Link } from "react-router-dom";
-import { ArrowLeft, Target, Globe, Clock, TrendingUp, TrendingDown, Minus, RefreshCw, AlertCircle, ExternalLink, Trophy, Users, Calendar, Loader2 } from "lucide-react";
+import { ArrowLeft, Target, Globe, Clock, TrendingUp, TrendingDown, Minus, RefreshCw, AlertCircle, ExternalLink, Trophy, Users, Calendar, Loader2, Download } from "lucide-react";
+import { toast } from "react-hot-toast";
 import { useApp } from "../context/AppContext";
-
-interface RankHistoryEntry {
-    date: string;
-    position: number | null;
-    page: number | null;
-    title: string;
-    snippet: string;
-}
-
-interface Competitor {
-    position: number;
-    url: string;
-    domain: string;
-    title: string;
-    snippet: string;
-}
-
-interface TrackingData {
-    _id: string;
-    keyword: string;
-    url: string;
-    domain: string;
-    currentPosition: number | null;
-    currentPage: number | null;
-    bestPosition: number | null;
-    positionChange: number;
-    rankHistory: RankHistoryEntry[];
-    competitors: Competitor[];
-    active: boolean;
-    lastChecked: string | null;
-    status: string;
-    createdAt: string;
-}
+import { usePolling } from "../lib/usePolling";
+import { drawRankChart } from "../lib/rankChart";
+import { downloadCsv, toFileSlug } from "../lib/export";
+import { getErrorMessage, getPositionClass, getPositionTextClass } from "../lib/utils";
+import type { TrackingData } from "../types";
 
 export default function RankDetail() {
     const { id } = useParams();
     const { api } = useApp();
     const [tracking, setTracking] = useState<TrackingData | null>(null);
     const [loading, setLoading] = useState(true);
-    const [refreshing, setRefreshing] = useState(false);
+    const [error, setError] = useState("");
     const [activeTab, setActiveTab] = useState("overview");
     const chartRef = useRef<HTMLCanvasElement>(null);
 
-    const fetchTracking = async () => {
-        try {
-            const res = await api.get(`/api/rank/${id}`);
-            if (res.data.success) {
-                setTracking(res.data.tracking);
-                if (res.data.tracking.status === "checking") {
-                    setTimeout(fetchTracking, 3000);
-                } else {
-                    setLoading(false);
-                }
-            }
-        } catch (error) {
-            console.error("Failed to fetch tracking details:", error);
-            setLoading(false);
+    const loadTracking = useCallback(async () => {
+        const res = await api.get(`/api/rank/${id}`);
+        if (res.data.success) {
+            setTracking(res.data.tracking);
         }
-    };
+    }, [api, id]);
+
+    useEffect(() => {
+        (async () => {
+            try {
+                await loadTracking();
+            } catch (err) {
+                setError(getErrorMessage(err, "Failed to load this keyword."));
+            } finally {
+                setLoading(false);
+            }
+        })();
+    }, [loadTracking]);
+
+    // Follow a running check until it finishes; stops when the page is left
+    const isChecking = tracking?.status === "checking";
+    usePolling(
+        async () => {
+            try {
+                await loadTracking();
+            } catch {
+                // A missed update is retried on the next tick
+            }
+        },
+        isChecking,
+        3000
+    );
 
     const handleRefresh = async () => {
         if (!tracking) return;
-        setRefreshing(true);
+        setTracking((prev) => (prev ? { ...prev, status: "checking" } : prev));
         try {
             await api.post(`/api/rank/${tracking._id}/refresh`);
-            setTracking((prev) => (prev ? { ...prev, status: "checking" } : prev));
-
-            const pollInterval = setInterval(async () => {
-                try {
-                    const check = await api.get(`/api/rank/${tracking._id}`);
-                    if (check.data.tracking.status !== "checking") {
-                        clearInterval(pollInterval);
-                        setTracking(check.data.tracking);
-                        setRefreshing(false);
-                    }
-                } catch (error) {
-                    console.error("Polling error:", error);
-                    clearInterval(pollInterval);
-                    setRefreshing(false);
-                }
-            }, 3000);
-        } catch (error) {
-            console.error("Refresh error:", error);
-            setRefreshing(false);
+            await loadTracking();
+        } catch (err) {
+            toast.error(getErrorMessage(err, "Couldn't start the rank check."));
+            loadTracking().catch(() => {});
         }
     };
 
-    const drawChart = () => {
+    // Chart points: ranked days only, oldest first
+    const rankedHistory = useMemo(
+        () =>
+            (tracking?.rankHistory || [])
+                .filter((entry) => entry.position !== null)
+                .sort((a, b) => new Date(a.date).getTime() - new Date(b.date).getTime()),
+        [tracking]
+    );
+
+    useEffect(() => {
         const canvas = chartRef.current;
-        if (!canvas || !tracking) return;
+        if (!canvas || activeTab !== "overview" || rankedHistory.length === 0) return;
 
-        const ctx = canvas.getContext("2d");
-        if (!ctx) return;
+        const draw = () => drawRankChart(canvas, rankedHistory);
+        draw();
 
-        const history = tracking.rankHistory
-            .filter((h) => h.position !== null)
-            .sort((a, b) => new Date(a.date).getTime() - new Date(b.date).getTime());
+        // Redraw when the chart is resized or the colour theme changes
+        const resizeObserver = new ResizeObserver(draw);
+        resizeObserver.observe(canvas);
+        const themeObserver = new MutationObserver(draw);
+        themeObserver.observe(document.documentElement, { attributes: true, attributeFilter: ["class"] });
 
-        if (history.length === 0) return;
-
-        // High DPI support
-        const dpr = window.devicePixelRatio || 1;
-        const rect = canvas.getBoundingClientRect();
-        canvas.width = rect.width * dpr;
-        canvas.height = rect.height * dpr;
-        ctx.scale(dpr, dpr);
-
-        const w = rect.width;
-        const h = rect.height;
-        const padding = { top: 30, right: 30, bottom: 50, left: 50 };
-        const chartW = w - padding.left - padding.right;
-        const chartH = h - padding.top - padding.bottom;
-
-        // Clear
-        ctx.clearRect(0, 0, w, h);
-
-        // Find range (invert: position 1 = top)
-        const positions = history.map((h) => h.position!);
-        const minPos = Math.max(1, Math.min(...positions) - 2);
-        const maxPos = Math.max(...positions) + 2;
-
-        // Dynamic colors from theme
-        const styles = getComputedStyle(document.documentElement);
-        const borderColor = styles.getPropertyValue("--border").trim() || "rgba(128,128,128,0.2)";
-        const primaryColor = styles.getPropertyValue("--accent").trim() || "#3b82f6";
-        const textColor = styles.getPropertyValue("--muted-foreground").trim() || "rgba(128,128,128,0.5)";
-        const bgColor = styles.getPropertyValue("--background").trim() || "#ffffff";
-
-        // Draw grid
-        ctx.strokeStyle = borderColor;
-        ctx.lineWidth = 1;
-        const gridLines = 5;
-        for (let i = 0; i <= gridLines; i++) {
-            const y = padding.top + (chartH / gridLines) * i;
-            ctx.beginPath();
-            ctx.moveTo(padding.left, y);
-            ctx.lineTo(w - padding.right, y);
-            ctx.stroke();
-
-            // Labels (inverted: top = lowest position number)
-            const posVal = Math.round(minPos + ((maxPos - minPos) / gridLines) * i);
-            ctx.fillStyle = textColor;
-            ctx.font = "11px Outfit";
-            ctx.textAlign = "right";
-            ctx.fillText(`#${posVal}`, padding.left - 8, y + 4);
-        }
-
-        // Draw date labels
-        ctx.fillStyle = textColor;
-        ctx.font = "10px Outfit";
-        ctx.textAlign = "center";
-        const maxLabels = Math.min(history.length, 7);
-        const labelStep = Math.max(1, Math.floor(history.length / maxLabels));
-        for (let i = 0; i < history.length; i += labelStep) {
-            const x = padding.left + (chartW / Math.max(history.length - 1, 1)) * i;
-            const date = new Date(history[i].date);
-            ctx.fillText(`${date.getMonth() + 1}/${date.getDate()}`, x, h - padding.bottom + 20);
-        }
-
-        // Draw line
-        ctx.beginPath();
-        ctx.strokeStyle = primaryColor;
-        ctx.lineWidth = 2.5;
-        ctx.lineJoin = "round";
-        ctx.lineCap = "round";
-
-        history.forEach((entry, i) => {
-            const x = padding.left + (chartW / Math.max(history.length - 1, 1)) * i;
-            const yNorm = (entry.position! - minPos) / (maxPos - minPos);
-            const y = padding.top + yNorm * chartH;
-
-            if (i === 0) ctx.moveTo(x, y);
-            else ctx.lineTo(x, y);
-        });
-        ctx.stroke();
-
-        // Draw gradient fill
-        const gradient = ctx.createLinearGradient(0, padding.top, 0, h - padding.bottom);
-        gradient.addColorStop(0, "rgba(59, 130, 246, 0.15)");
-        gradient.addColorStop(1, "rgba(59, 130, 246, 0)");
-
-        ctx.beginPath();
-        history.forEach((entry, i) => {
-            const x = padding.left + (chartW / Math.max(history.length - 1, 1)) * i;
-            const yNorm = (entry.position! - minPos) / (maxPos - minPos);
-            const y = padding.top + yNorm * chartH;
-            if (i === 0) ctx.moveTo(x, y);
-            else ctx.lineTo(x, y);
-        });
-        ctx.lineTo(padding.left + chartW, h - padding.bottom);
-        ctx.lineTo(padding.left, h - padding.bottom);
-        ctx.closePath();
-        ctx.fillStyle = gradient;
-        ctx.fill();
-
-        // Draw dots
-        history.forEach((entry, i) => {
-            const x = padding.left + (chartW / Math.max(history.length - 1, 1)) * i;
-            const yNorm = (entry.position! - minPos) / (maxPos - minPos);
-            const y = padding.top + yNorm * chartH;
-
-            ctx.beginPath();
-            ctx.arc(x, y, 4, 0, Math.PI * 2);
-            ctx.fillStyle = primaryColor;
-            ctx.fill();
-            ctx.beginPath();
-            ctx.arc(x, y, 2, 0, Math.PI * 2);
-            ctx.fillStyle = bgColor;
-            ctx.fill();
-        });
-
-        // Y-axis label
-        ctx.save();
-        ctx.translate(12, h / 2);
-        ctx.rotate(-Math.PI / 2);
-        ctx.fillStyle = textColor;
-        ctx.font = "11px Outfit";
-        ctx.textAlign = "center";
-        ctx.fillText("Position", 0, 0);
-        ctx.restore();
-    };
+        return () => {
+            resizeObserver.disconnect();
+            themeObserver.disconnect();
+        };
+    }, [rankedHistory, activeTab]);
 
     const getChangeIndicator = (change: number) => {
         if (change > 0) return { icon: <TrendingUp size={16} />, text: `+${change}`, class: "text-emerald-500" };
@@ -231,29 +97,9 @@ export default function RankDetail() {
         return { icon: <Minus size={16} />, text: "—", class: "text-muted-foreground" };
     };
 
-    const getPositionColor = (pos: number | null) => {
-        if (pos === null) return "text-muted-foreground";
-        if (pos <= 3) return "text-emerald-500";
-        if (pos <= 10) return "text-primary";
-        if (pos <= 20) return "text-accent";
-        return "text-danger";
-    };
-
-    useEffect(() => {
-        if (id) {
-            fetchTracking();
-        }
-    }, [id]);
-
-    useEffect(() => {
-        if (tracking && tracking.rankHistory.length > 0 && chartRef.current) {
-            drawChart();
-        }
-    }, [tracking, activeTab]);
-
     if (loading) {
         return (
-            <div className="min-h-screen bg-background flex items-center justify-center">
+            <div className="min-h-screen bg-background flex items-center justify-center" role="status" aria-label="Loading">
                 <div className="size-8 border-2 border-primary border-t-transparent rounded-full animate-spin" />
             </div>
         );
@@ -261,17 +107,28 @@ export default function RankDetail() {
 
     if (!tracking) {
         return (
-            <div className="min-h-screen bg-background flex items-center justify-center">
+            <div className="min-h-screen bg-background flex items-center justify-center px-4">
                 <div className="text-center glass-strong rounded-2xl p-10">
                     <AlertCircle size={48} className="mx-auto text-danger mb-4" />
                     <h2 className="text-xl font-bold text-foreground mb-2">Tracking Not Found</h2>
-                    <Link to="/rank-tracker" className="bg-primary px-5 py-2.5 rounded-xl text-sm font-semibold text-primary-foreground mt-4 inline-block" style={{ color: "var(--background)" }}>
+                    {error && <p className="text-muted-foreground text-sm mb-2">{error}</p>}
+                    <Link to="/rank-tracker" className="bg-primary px-5 py-2.5 rounded-xl text-sm font-semibold text-primary-foreground mt-4 inline-block">
                         Back to Rank Tracker
                     </Link>
                 </div>
             </div>
         );
     }
+
+    const historyNewestFirst = [...tracking.rankHistory].sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime());
+
+    const exportHistory = () => {
+        downloadCsv(
+            `rank-history-${toFileSlug(tracking.keyword)}.csv`,
+            ["Date", "Position", "Page", "Result title"],
+            historyNewestFirst.map((entry) => [new Date(entry.date).toISOString().slice(0, 10), entry.position, entry.page, entry.title])
+        );
+    };
 
     const change = getChangeIndicator(tracking.positionChange);
     const tabs = [
@@ -290,33 +147,49 @@ export default function RankDetail() {
                         Back to Rank Tracker
                     </Link>
                     <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-                        <div>
-                            <h1 className="text-2xl sm:text-3xl font-medium text-foreground">
+                        <div className="min-w-0">
+                            <h1 className="text-2xl sm:text-3xl font-medium text-foreground break-words">
                                 "<span className="gradient-text">{tracking.keyword}</span>"
                             </h1>
-                            <div className="flex items-center gap-2 mt-1 text-sm text-muted-foreground">
+                            <div className="flex items-center gap-2 mt-1 text-sm text-muted-foreground flex-wrap">
                                 <Globe size={14} />
                                 <span>{tracking.domain}</span>
                                 <a href={tracking.url} target="_blank" rel="noopener noreferrer" className="text-primary hover:underline flex items-center gap-1">
                                     Visit <ExternalLink size={12} />
                                 </a>
+                                {!tracking.active && <span className="text-xs bg-muted px-2 py-0.5 rounded-full">Daily tracking paused</span>}
                             </div>
                         </div>
-                        <button onClick={handleRefresh} disabled={refreshing || tracking.status === "checking"} className="glass px-4 py-2.5 rounded-xl text-sm font-medium flex items-center gap-2 hover:bg-muted/50 transition-all disabled:opacity-50 self-start text-foreground">
-                            <RefreshCw size={16} className={refreshing ? "animate-spin" : ""} />
-                            Refresh Now
-                        </button>
+                        <div className="flex items-center gap-2 self-start shrink-0">
+                            {tracking.rankHistory.length > 0 && (
+                                <button onClick={exportHistory} className="glass px-4 py-2.5 rounded-xl text-sm font-medium flex items-center gap-2 hover:bg-muted/50 transition-all text-foreground" id="export-history-btn">
+                                    <Download size={16} />
+                                    Export CSV
+                                </button>
+                            )}
+                            <button onClick={handleRefresh} disabled={isChecking} className="glass px-4 py-2.5 rounded-xl text-sm font-medium flex items-center gap-2 hover:bg-muted/50 transition-all disabled:opacity-50 text-foreground" id="refresh-rank-btn">
+                                <RefreshCw size={16} className={isChecking ? "animate-spin" : ""} />
+                                {isChecking ? "Checking..." : "Refresh Now"}
+                            </button>
+                        </div>
                     </div>
                 </div>
 
+                {tracking.status === "failed" && (
+                    <div className="mb-6 px-4 py-3 rounded-xl severity-critical text-sm flex items-center gap-2" role="alert">
+                        <AlertCircle size={18} className="shrink-0" />
+                        {tracking.error || "The last rank check failed. Try refreshing."}
+                    </div>
+                )}
+
                 {/* Score Hero */}
-                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 mb-6" style={{ animationDelay: "100ms" }}>
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
                     <div className="glass-strong rounded-2xl p-6 text-center">
                         <p className="text-xs text-muted-foreground mb-2 flex items-center justify-center gap-1">
                             <Target size={14} />
                             Current Position
                         </p>
-                        {tracking.status === "checking" ? <Loader2 size={32} className="animate-spin mx-auto text-primary" /> : <p className={`text-4xl font-bold ${getPositionColor(tracking.currentPosition)}`}>{tracking.currentPosition ? `#${tracking.currentPosition}` : "Not Ranked"}</p>}
+                        {isChecking ? <Loader2 size={32} className="animate-spin mx-auto text-primary" /> : <p className={`text-4xl font-bold ${getPositionTextClass(tracking.currentPosition)}`}>{tracking.currentPosition ? `#${tracking.currentPosition}` : "Not Ranked"}</p>}
                         {tracking.currentPage && <p className="text-xs text-muted-foreground mt-1">Page {tracking.currentPage}</p>}
                     </div>
 
@@ -337,7 +210,7 @@ export default function RankDetail() {
                             <Trophy size={14} />
                             Best Position
                         </p>
-                        <p className={`text-3xl font-bold ${getPositionColor(tracking.bestPosition)}`}>{tracking.bestPosition ? `#${tracking.bestPosition}` : "—"}</p>
+                        <p className={`text-3xl font-bold ${getPositionTextClass(tracking.bestPosition)}`}>{tracking.bestPosition ? `#${tracking.bestPosition}` : "—"}</p>
                         <p className="text-xs text-muted-foreground mt-1">all time</p>
                     </div>
 
@@ -352,13 +225,14 @@ export default function RankDetail() {
                 </div>
 
                 {/* Tabs */}
-                <div className="flex gap-1 mb-6 overflow-x-auto pb-1" style={{ animationDelay: "200ms" }}>
+                <div className="flex gap-1 mb-6 overflow-x-auto pb-1" role="tablist">
                     {tabs.map((tab) => (
                         <button
                             key={tab.id}
+                            role="tab"
+                            aria-selected={activeTab === tab.id}
                             onClick={() => setActiveTab(tab.id)}
                             className={`px-5 py-2.5 rounded-xl text-sm font-medium transition-all whitespace-nowrap ${activeTab === tab.id ? "bg-primary text-primary-foreground" : "glass text-muted-foreground hover:text-foreground hover:bg-muted/50"}`}
-                            style={activeTab === tab.id ? { color: "var(--background)" } : {}}
                         >
                             {tab.label}
                         </button>
@@ -366,7 +240,7 @@ export default function RankDetail() {
                 </div>
 
                 {/* Tab Content */}
-                <div key={activeTab}>
+                <div key={activeTab} role="tabpanel">
                     {activeTab === "overview" && (
                         <div className="space-y-6">
                             {/* Ranking Chart */}
@@ -375,9 +249,15 @@ export default function RankDetail() {
                                     <TrendingUp size={20} className="text-primary" />
                                     Ranking History
                                 </h3>
-                                {tracking.rankHistory.filter((h) => h.position !== null).length > 0 ? (
+                                {rankedHistory.length > 0 ? (
                                     <div className="relative" style={{ height: "300px" }}>
-                                        <canvas ref={chartRef} style={{ width: "100%", height: "100%" }} className="rounded-xl" />
+                                        <canvas
+                                            ref={chartRef}
+                                            style={{ width: "100%", height: "100%" }}
+                                            className="rounded-xl"
+                                            role="img"
+                                            aria-label={`Ranking history chart with ${rankedHistory.length} data point${rankedHistory.length === 1 ? "" : "s"}. Latest position: ${rankedHistory[rankedHistory.length - 1].position}.`}
+                                        />
                                     </div>
                                 ) : (
                                     <div className="text-center py-12 text-muted-foreground">
@@ -405,7 +285,7 @@ export default function RankDetail() {
                                             <div key={i} className="glass rounded-xl p-4 flex items-start gap-4">
                                                 <div
                                                     className={`w-8 h-8 rounded-lg flex items-center justify-center text-sm font-bold shrink-0 ${
-                                                        i === 0 ? "bg-amber-500/15 text-amber-400 border border-amber-500/30" : i === 1 ? "bg-gray-400/15 text-gray-300 border border-gray-400/30" : "bg-orange-500/15 text-orange-400 border border-orange-500/30"
+                                                        i === 0 ? "bg-amber-500/15 text-amber-500 border border-amber-500/30" : i === 1 ? "bg-gray-400/15 text-gray-500 border border-gray-400/30" : "bg-orange-500/15 text-orange-500 border border-orange-500/30"
                                                     }`}
                                                 >
                                                     #{comp.position}
@@ -414,7 +294,7 @@ export default function RankDetail() {
                                                     <p className="text-sm font-medium text-foreground truncate">{comp.title || comp.domain}</p>
                                                     <p className="text-xs text-muted-foreground truncate">{comp.domain}</p>
                                                 </div>
-                                                <a href={comp.url} target="_blank" rel="noopener noreferrer" className="text-muted-foreground hover:text-primary shrink-0 transition-colors">
+                                                <a href={comp.url} target="_blank" rel="noopener noreferrer" className="text-muted-foreground hover:text-primary shrink-0 transition-colors" aria-label={`Open ${comp.domain}`}>
                                                     <ExternalLink size={14} />
                                                 </a>
                                             </div>
@@ -436,19 +316,13 @@ export default function RankDetail() {
                                     {tracking.competitors.map((comp, i) => (
                                         <div key={i} className="glass rounded-xl p-4 hover:bg-muted/50 transition-all">
                                             <div className="flex items-start gap-4">
-                                                <div
-                                                    className={`w-10 h-10 rounded-xl flex items-center justify-center text-sm font-bold shrink-0 ${
-                                                        comp.position <= 3 ? "bg-emerald-500/15 text-emerald-400 border border-emerald-500/30" : comp.position <= 10 ? "bg-primary/15 text-primary border border-primary/30" : "bg-accent/15 text-accent border border-accent/30"
-                                                    }`}
-                                                >
-                                                    #{comp.position}
-                                                </div>
+                                                <div className={`w-10 h-10 rounded-xl flex items-center justify-center text-sm font-bold shrink-0 ${getPositionClass(comp.position)}`}>#{comp.position}</div>
                                                 <div className="flex-1 min-w-0">
                                                     <p className="text-sm font-medium text-foreground">{comp.title || "Untitled"}</p>
                                                     <p className="text-xs text-primary mt-0.5">{comp.domain}</p>
                                                     {comp.snippet && <p className="text-xs text-muted-foreground mt-1.5 line-clamp-2">{comp.snippet}</p>}
                                                 </div>
-                                                <a href={comp.url} target="_blank" rel="noopener noreferrer" className="p-2 rounded-lg hover:bg-muted text-muted-foreground hover:text-primary transition-all shrink-0">
+                                                <a href={comp.url} target="_blank" rel="noopener noreferrer" className="p-2 rounded-lg hover:bg-muted text-muted-foreground hover:text-primary transition-all shrink-0" aria-label={`Open ${comp.domain}`}>
                                                     <ExternalLink size={16} />
                                                 </a>
                                             </div>
@@ -470,46 +344,30 @@ export default function RankDetail() {
                                 <Clock size={20} className="text-accent" />
                                 Ranking History
                             </h3>
-                            {tracking.rankHistory.length > 0 ? (
+                            {historyNewestFirst.length > 0 ? (
                                 <div className="space-y-2">
-                                    {[...tracking.rankHistory]
-                                        .sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime())
-                                        .map((entry, i) => (
-                                            <div key={i} className="glass rounded-xl p-4 flex items-center gap-4 hover:bg-muted/50 transition-all">
-                                                <div
-                                                    className={`w-12 h-12 rounded-xl flex items-center justify-center text-sm font-bold shrink-0 ${
-                                                        entry.position === null
-                                                            ? "bg-muted text-muted-foreground border border-border"
-                                                            : entry.position <= 3
-                                                              ? "bg-emerald-500/15 text-emerald-400 border border-emerald-500/30"
-                                                              : entry.position <= 10
-                                                                ? "bg-primary/15 text-primary border border-primary/30"
-                                                                : entry.position <= 20
-                                                                  ? "bg-accent/15 text-accent border border-accent/30"
-                                                                  : "bg-danger/15 text-danger border border-danger/30"
-                                                    }`}
-                                                >
-                                                    {entry.position ? `#${entry.position}` : "—"}
-                                                </div>
-                                                <div className="flex-1 min-w-0">
-                                                    <p className="text-sm font-medium text-foreground">
-                                                        {new Date(entry.date).toLocaleDateString("en-US", {
-                                                            weekday: "short",
-                                                            year: "numeric",
-                                                            month: "short",
-                                                            day: "numeric",
-                                                        })}
-                                                    </p>
-                                                    <div className="flex items-center gap-3 mt-0.5">
-                                                        {entry.page && <span className="text-xs text-muted-foreground">Page {entry.page}</span>}
-                                                        {entry.title && <span className="text-xs text-muted-foreground truncate">{entry.title}</span>}
-                                                    </div>
-                                                </div>
-                                                <div className="text-right shrink-0">
-                                                    <p className={`text-lg font-bold ${getPositionColor(entry.position)}`}>{entry.position || "N/R"}</p>
+                                    {historyNewestFirst.map((entry, i) => (
+                                        <div key={i} className="glass rounded-xl p-4 flex items-center gap-4 hover:bg-muted/50 transition-all">
+                                            <div className={`w-12 h-12 rounded-xl flex items-center justify-center text-sm font-bold shrink-0 ${getPositionClass(entry.position)}`}>{entry.position ? `#${entry.position}` : "—"}</div>
+                                            <div className="flex-1 min-w-0">
+                                                <p className="text-sm font-medium text-foreground">
+                                                    {new Date(entry.date).toLocaleDateString("en-US", {
+                                                        weekday: "short",
+                                                        year: "numeric",
+                                                        month: "short",
+                                                        day: "numeric",
+                                                    })}
+                                                </p>
+                                                <div className="flex items-center gap-3 mt-0.5">
+                                                    {entry.page && <span className="text-xs text-muted-foreground shrink-0">Page {entry.page}</span>}
+                                                    {entry.title && <span className="text-xs text-muted-foreground truncate">{entry.title}</span>}
                                                 </div>
                                             </div>
-                                        ))}
+                                            <div className="text-right shrink-0">
+                                                <p className={`text-lg font-bold ${getPositionTextClass(entry.position)}`}>{entry.position || "N/R"}</p>
+                                            </div>
+                                        </div>
+                                    ))}
                                 </div>
                             ) : (
                                 <div className="text-center py-12 text-muted-foreground">
