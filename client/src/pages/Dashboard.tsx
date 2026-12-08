@@ -1,46 +1,20 @@
-/* eslint-disable react-hooks/exhaustive-deps */
-/* eslint-disable @typescript-eslint/no-explicit-any */
 import { useState, useEffect, type FormEvent } from "react";
 import { Link, useNavigate } from "react-router-dom";
-import { SearchIcon, ArrowRightIcon, BarChart3Icon, GlobeIcon, TrendingUpIcon } from "lucide-react";
+import { SearchIcon, ArrowRightIcon, BarChart3Icon, GlobeIcon, TrendingUpIcon, TargetIcon } from "lucide-react";
+import { toast } from "react-hot-toast";
 import AnalysesCard from "../components/AnalysesCard";
 import { useApp } from "../context/AppContext";
-
-interface AnalysisSummary {
-    _id: string;
-    url: string;
-    overallScore: number;
-    status: string;
-    createdAt: string;
-    categories: {
-        seo: number;
-        performance: number;
-        accessibility: number;
-        bestPractices: number;
-    };
-}
+import { getErrorMessage, getScoreClass } from "../lib/utils";
+import type { AnalysisStats, AnalysisSummary } from "../types";
 
 export default function Dashboard() {
-    const { user, api } = useApp();
+    const { user, api, refreshUser } = useApp();
     const navigate = useNavigate();
     const [url, setUrl] = useState("");
     const [analyses, setAnalyses] = useState<AnalysisSummary[]>([]);
-    const [totalScans, setTotalScans] = useState(0);
+    const [stats, setStats] = useState<AnalysisStats | null>(null);
+    const [keywordCount, setKeywordCount] = useState<number | null>(null);
     const [loading, setLoading] = useState(true);
-
-    const fetchRecent = async () => {
-        try {
-            const res = await api.get("/api/analysis/list?limit=6");
-            if (res.data.success) {
-                setAnalyses(res.data.analyses || []);
-                setTotalScans(res.data.pagination?.total ?? (res.data.analyses?.length || 0));
-            }
-        } catch (error) {
-            console.error("Failed to fetch recent analyses:", error);
-        } finally {
-            setLoading(false);
-        }
-    };
 
     const handleAnalyze = (e: FormEvent) => {
         e.preventDefault();
@@ -49,23 +23,38 @@ export default function Dashboard() {
         }
     };
 
-    const completedAnalyses = analyses.filter((a) => a.status === "completed");
-    const avgScore = completedAnalyses.length
-        ? Math.round(completedAnalyses.reduce((sum, a) => sum + a.overallScore, 0) / completedAnalyses.length)
-        : 0;
-
-    const getScoreClass = (s: number) => {
-        if (s >= 80) return "score-good";
-        if (s >= 50) return "score-medium";
-        return "score-poor";
-    };
-
-    const userPlan = (user as any)?.plan || "free";
-    const userAnalysisCount = (user as any)?.analysisCount ?? totalScans;
-
     useEffect(() => {
-        fetchRecent();
-    }, []);
+        let cancelled = false;
+
+        (async () => {
+            try {
+                const [recentRes, statsRes, keywordsRes] = await Promise.all([
+                    api.get("/api/analysis/list?limit=6"),
+                    api.get("/api/analysis/stats"),
+                    api.get("/api/rank/list"),
+                ]);
+                if (cancelled) return;
+
+                setAnalyses(recentRes.data.analyses || []);
+                setStats(statsRes.data.stats || null);
+                setKeywordCount(keywordsRes.data.keywords?.length ?? 0);
+            } catch (error) {
+                if (!cancelled) toast.error(getErrorMessage(error, "Couldn't load your dashboard."));
+            } finally {
+                if (!cancelled) setLoading(false);
+            }
+        })();
+
+        // Picks up today's remaining analyses
+        refreshUser();
+
+        return () => {
+            cancelled = true;
+        };
+    }, [api, refreshUser]);
+
+    const usage = user?.usage;
+    const averageScore = stats?.averageScore ?? null;
 
     return (
         <div className="min-h-screen pt-16 md:pt-24 bg-background">
@@ -79,7 +68,7 @@ export default function Dashboard() {
                 </div>
 
                 {/* Quick Analyze */}
-                <form onSubmit={handleAnalyze} className="mb-10" style={{ animationDelay: "100ms" }}>
+                <form onSubmit={handleAnalyze} className="mb-10">
                     <div className="border border-primary/20 rounded-full p-2 flex items-center gap-2 max-w-2xl">
                         <div className="flex items-center gap-3 flex-1 px-3">
                             <SearchIcon size={20} className="text-muted-foreground shrink-0" />
@@ -88,16 +77,12 @@ export default function Dashboard() {
                                 value={url}
                                 onChange={(e) => setUrl(e.target.value)}
                                 placeholder="Enter a URL to analyze..."
+                                aria-label="Website URL to analyze"
                                 className="w-full bg-transparent text-foreground placeholder-muted-foreground outline-none text-sm py-3"
                                 id="dashboard-url-input"
                             />
                         </div>
-                        <button
-                            type="submit"
-                            className="bg-primary px-5 py-3 rounded-full text-primary-foreground text-sm hover:opacity-90 transition-opacity shrink-0 flex items-center gap-2"
-                            style={{ color: "var(--background)" }}
-                            id="dashboard-analyze-btn"
-                        >
+                        <button type="submit" className="bg-primary px-5 py-3 rounded-full text-primary-foreground text-sm hover:opacity-90 transition-opacity shrink-0 flex items-center gap-2" id="dashboard-analyze-btn">
                             Analyze
                             <ArrowRightIcon size={16} />
                         </button>
@@ -105,13 +90,13 @@ export default function Dashboard() {
                 </form>
 
                 {/* Stats */}
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 mb-10">
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 mb-10">
                     <div className="glass rounded-2xl p-5 flex items-center gap-4">
                         <div className="w-12 h-12 rounded-xl bg-primary/10 flex items-center justify-center text-primary">
                             <GlobeIcon size={22} />
                         </div>
                         <div>
-                            <p className="text-2xl font-bold text-foreground">{totalScans}</p>
+                            <p className="text-2xl font-bold text-foreground">{stats ? stats.total : "—"}</p>
                             <p className="text-xs text-muted-foreground">Total Scans</p>
                         </div>
                     </div>
@@ -120,7 +105,7 @@ export default function Dashboard() {
                             <TrendingUpIcon size={22} />
                         </div>
                         <div>
-                            <p className={`text-2xl font-bold ${getScoreClass(avgScore)}`}>{avgScore}</p>
+                            <p className={`text-2xl font-bold ${averageScore === null ? "text-foreground" : getScoreClass(averageScore)}`}>{averageScore ?? "—"}</p>
                             <p className="text-xs text-muted-foreground">Avg Score</p>
                         </div>
                     </div>
@@ -129,16 +114,23 @@ export default function Dashboard() {
                             <BarChart3Icon size={22} />
                         </div>
                         <div>
-                            <p className="text-2xl font-bold text-foreground">
-                                {userPlan === "free" ? `${Math.max(0, 5 - userAnalysisCount)}` : "∞"}
-                            </p>
+                            <p className="text-2xl font-bold text-foreground">{!usage ? "—" : usage.remaining === null ? "∞" : `${usage.remaining} / ${usage.limit}`}</p>
                             <p className="text-xs text-muted-foreground">Scans Left Today</p>
                         </div>
                     </div>
+                    <Link to="/rank-tracker" className="glass rounded-2xl p-5 flex items-center gap-4 hover:bg-muted/50 transition-all">
+                        <div className="w-12 h-12 rounded-xl bg-accent/10 flex items-center justify-center text-accent">
+                            <TargetIcon size={22} />
+                        </div>
+                        <div>
+                            <p className="text-2xl font-bold text-foreground">{keywordCount ?? "—"}</p>
+                            <p className="text-xs text-muted-foreground">Keywords Tracked</p>
+                        </div>
+                    </Link>
                 </div>
 
                 {/* Recent Analyses */}
-                <div style={{ animationDelay: "300ms" }}>
+                <div>
                     <div className="flex items-center justify-between mb-5">
                         <h2 className="text-lg font-semibold text-foreground">Recent Analyses</h2>
                         {analyses.length > 0 && (

@@ -1,64 +1,13 @@
-/* eslint-disable react-hooks/exhaustive-deps */
-/* eslint-disable @typescript-eslint/no-explicit-any */
-import { useState, useEffect, useRef } from "react";
+import { useState, useEffect, useCallback } from "react";
 import { useParams, Link } from "react-router-dom";
 import ScoreGauge from "../components/ScoreGauge";
 import IssueCard from "../components/IssueCard";
-import { ArrowLeft, Globe, Clock, FileText, Image, Link2, Heading, Tag, AlertCircle, ExternalLink, Type, Search } from "lucide-react";
+import { ArrowLeft, Globe, Clock, FileText, Image, Link2, Heading, Tag, AlertCircle, ExternalLink, Type, Search, Download, RefreshCw, CheckCircle } from "lucide-react";
 import { useApp } from "../context/AppContext";
-
-interface MetaTags {
-    title: string;
-    description: string;
-    canonical: string;
-    robots: string;
-    ogTitle: string;
-    ogDescription: string;
-    ogImage: string;
-    twitterCard: string;
-    viewport: string;
-    charset: string;
-}
-
-interface AnalysisData {
-    _id: string;
-    url: string;
-    overallScore: number;
-    status: string;
-    createdAt: string;
-    loadTime: number;
-    pageSize: number;
-    wordCount: number;
-    categories: {
-        seo: number;
-        performance: number;
-        accessibility: number;
-        bestPractices: number;
-    };
-    metadata?: MetaTags;
-    metaData?: MetaTags;
-    headings: {
-        h1: number;
-        h2: number;
-        h3: number;
-        h4: number;
-        h5: number;
-        h6: number;
-        h1Texts: string[];
-    };
-    links: {
-        internal: number;
-        external: number;
-        total: number;
-    };
-    images: {
-        total: number;
-        missingAlt: number;
-        withAlt: number;
-    };
-    keywords: { word: string; count: number; density: number }[];
-    issues: { severity: string; category: string; message: string; recommendation: string }[];
-}
+import { usePolling } from "../lib/usePolling";
+import { downloadCsv, toFileSlug } from "../lib/export";
+import { getErrorMessage, getHostname, getScoreBgClass, getScoreClass } from "../lib/utils";
+import type { AnalysisData, MetaTags } from "../types";
 
 const emptyMeta: MetaTags = {
     title: "",
@@ -73,6 +22,8 @@ const emptyMeta: MetaTags = {
     charset: "",
 };
 
+const SEVERITY_ORDER = ["critical", "warning", "info"];
+
 export default function Report() {
     const { id } = useParams();
     const { api } = useApp();
@@ -80,41 +31,31 @@ export default function Report() {
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState("");
     const [activeTab, setActiveTab] = useState("overview");
-    const pollTimeoutRef = useRef<any>(null);
+    const [severityFilter, setSeverityFilter] = useState("all");
 
-    const fetchAnalysis = async () => {
+    const loadAnalysis = useCallback(async () => {
         try {
             const res = await api.get(`/api/analysis/${id}`);
             if (res.data.success && res.data.analysis) {
-                const report: AnalysisData = res.data.analysis;
-                setAnalysis(report);
-
-                if (report.status === "processing" || report.status === "pending") {
-                    pollTimeoutRef.current = setTimeout(fetchAnalysis, 2500);
-                } else {
-                    setLoading(false);
-                }
+                setAnalysis(res.data.analysis);
+                setError("");
             } else {
                 setError(res.data.message || "Report not found.");
-                setLoading(false);
             }
-        } catch (err: any) {
-            setError(err.response?.data?.message || "Failed to load report.");
+        } catch (err) {
+            setError(getErrorMessage(err, "Failed to load report."));
+        } finally {
             setLoading(false);
         }
-    };
+    }, [api, id]);
 
-    const getScoreClass = (s: number) => {
-        if (s >= 80) return "score-good";
-        if (s >= 50) return "score-medium";
-        return "score-poor";
-    };
+    useEffect(() => {
+        (async () => await loadAnalysis())();
+    }, [loadAnalysis]);
 
-    const getScoreBgClass = (s: number) => {
-        if (s >= 80) return "score-bg-good";
-        if (s >= 50) return "score-bg-medium";
-        return "score-bg-poor";
-    };
+    // Keep checking while the analysis is still running on the server
+    const isRunning = analysis?.status === "processing" || analysis?.status === "pending";
+    usePolling(loadAnalysis, isRunning && !error, 2500);
 
     const tabs = [
         { id: "overview", label: "Overview" },
@@ -123,21 +64,12 @@ export default function Report() {
         { id: "issues", label: "Issues" },
     ];
 
-    useEffect(() => {
-        if (id) {
-            fetchAnalysis();
-        }
-        return () => {
-            if (pollTimeoutRef.current) clearTimeout(pollTimeoutRef.current);
-        };
-    }, [id]);
-
-    if (loading) {
+    if (loading || (isRunning && !error)) {
         return (
             <div className="min-h-screen bg-background flex items-center justify-center">
-                <div className="text-center">
+                <div className="text-center" role="status">
                     <div className="size-7 border-2 border-primary border-t-transparent rounded-full animate-spin mx-auto mb-4" />
-                    <p className="text-muted-foreground text-sm">Loading report...</p>
+                    <p className="text-muted-foreground text-sm">{isRunning ? "Analyzing the page. This usually takes 15-30 seconds..." : "Loading report..."}</p>
                 </div>
             </div>
         );
@@ -145,12 +77,12 @@ export default function Report() {
 
     if (error || !analysis) {
         return (
-            <div className="min-h-screen bg-background flex items-center justify-center">
+            <div className="min-h-screen bg-background flex items-center justify-center px-4">
                 <div className="text-center bg-card border border-border rounded-2xl p-10">
                     <AlertCircle size={48} className="mx-auto text-danger mb-4" />
-                    <h2 className="text-xl font-bold text-foreground mb-2">Report Not Found</h2>
+                    <h2 className="text-xl font-bold text-foreground mb-2">Report Unavailable</h2>
                     <p className="text-muted-foreground text-sm mb-6">{error || "This analysis doesn't exist."}</p>
-                    <Link to="/dashboard" className="bg-primary px-5 py-2.5 rounded-xl text-sm font-semibold text-primary-foreground inline-block" style={{ color: "var(--background)" }}>
+                    <Link to="/dashboard" className="bg-primary px-5 py-2.5 rounded-xl text-sm font-semibold text-primary-foreground inline-block">
                         Back to Dashboard
                     </Link>
                 </div>
@@ -158,16 +90,24 @@ export default function Report() {
         );
     }
 
+    const rerunLink = `/analyze?url=${encodeURIComponent(analysis.url)}`;
+
     if (analysis.status === "failed") {
         return (
-            <div className="min-h-screen bg-background flex items-center justify-center">
-                <div className="text-center bg-card border border-border rounded-2xl p-10">
+            <div className="min-h-screen bg-background flex items-center justify-center px-4">
+                <div className="text-center bg-card border border-border rounded-2xl p-10 max-w-md">
                     <AlertCircle size={48} className="mx-auto text-danger mb-4" />
                     <h2 className="text-xl font-bold text-foreground mb-2">Analysis Failed</h2>
-                    <p className="text-muted-foreground text-sm mb-6">The AI model or website scan encountered an error. Please try again later.</p>
-                    <Link to="/analyze" className="bg-primary px-5 py-2.5 rounded-xl text-sm font-semibold text-primary-foreground inline-block" style={{ color: "var(--background)" }}>
-                        Try Again
-                    </Link>
+                    <p className="text-muted-foreground text-sm mb-2 break-all">{analysis.url}</p>
+                    <p className="text-muted-foreground text-sm mb-6">{analysis.error || "The AI model or website scan encountered an error. Please try again later."}</p>
+                    <div className="flex items-center justify-center gap-3">
+                        <Link to={rerunLink} className="bg-primary px-5 py-2.5 rounded-xl text-sm font-semibold text-primary-foreground inline-block">
+                            Try Again
+                        </Link>
+                        <Link to="/history" className="px-5 py-2.5 rounded-xl text-sm font-medium text-muted-foreground hover:text-foreground border border-border inline-block">
+                            Back to History
+                        </Link>
+                    </div>
                 </div>
             </div>
         );
@@ -178,7 +118,9 @@ export default function Report() {
         ...(analysis.metaData || analysis.metadata || {}),
     };
 
-    const issues = analysis.issues || [];
+    // Most serious first
+    const issues = [...(analysis.issues || [])].sort((a, b) => SEVERITY_ORDER.indexOf(a.severity) - SEVERITY_ORDER.indexOf(b.severity));
+    const visibleIssues = severityFilter === "all" ? issues : issues.filter((i) => i.severity === severityFilter);
     const keywords = analysis.keywords || [];
     const headings = analysis.headings || { h1: 0, h2: 0, h3: 0, h4: 0, h5: 0, h6: 0, h1Texts: [] };
     const links = analysis.links || { internal: 0, external: 0, total: 0 };
@@ -188,6 +130,14 @@ export default function Report() {
     const criticalCount = issues.filter((i) => i.severity === "critical").length;
     const warningCount = issues.filter((i) => i.severity === "warning").length;
     const infoCount = issues.filter((i) => i.severity === "info").length;
+
+    const exportIssues = () => {
+        downloadCsv(
+            `seo-issues-${toFileSlug(getHostname(analysis.url))}.csv`,
+            ["Severity", "Category", "Issue", "Recommendation"],
+            issues.map((issue) => [issue.severity, issue.category, issue.message, issue.recommendation])
+        );
+    };
 
     return (
         <div className="min-h-screen pt-16 md:pt-24 bg-background">
@@ -200,8 +150,8 @@ export default function Report() {
                     </Link>
                     <div className="flex flex-col sm:flex-row sm:items-center gap-3">
                         <div className="flex-1 min-w-0">
-                            <h1 className="text-2xl font-medium text-foreground truncate">{new URL(analysis.url).hostname}</h1>
-                            <div className="flex items-center gap-3 mt-1">
+                            <h1 className="text-2xl font-medium text-foreground truncate">{getHostname(analysis.url)}</h1>
+                            <div className="flex items-center gap-3 mt-1 flex-wrap">
                                 <a href={analysis.url} target="_blank" rel="noopener noreferrer" className="text-sm text-muted-foreground hover:text-primary truncate flex items-center gap-1 transition-colors">
                                     {analysis.url}
                                     <ExternalLink size={12} />
@@ -211,11 +161,23 @@ export default function Report() {
                                 </span>
                             </div>
                         </div>
+                        <div className="flex items-center gap-2 shrink-0">
+                            {issues.length > 0 && (
+                                <button onClick={exportIssues} className="glass px-4 py-2.5 rounded-xl text-sm font-medium flex items-center gap-2 hover:bg-muted/50 transition-all text-foreground" id="report-export-btn">
+                                    <Download size={16} />
+                                    Export Issues
+                                </button>
+                            )}
+                            <Link to={rerunLink} className="glass px-4 py-2.5 rounded-xl text-sm font-medium flex items-center gap-2 hover:bg-muted/50 transition-all text-foreground">
+                                <RefreshCw size={16} />
+                                Re-analyze
+                            </Link>
+                        </div>
                     </div>
                 </div>
 
                 {/* Score Hero */}
-                <div className="bg-card border border-border rounded-2xl p-6 sm:p-8 mb-6" style={{ animationDelay: "100ms" }}>
+                <div className="bg-card border border-border rounded-2xl p-6 sm:p-8 mb-6">
                     <div className="flex flex-col md:flex-row items-center gap-8">
                         {/* Overall Score */}
                         <ScoreGauge score={analysis.overallScore} size={160} strokeWidth={12} label="Overall Score" />
@@ -246,7 +208,7 @@ export default function Report() {
                                     <p className="text-[10px] text-muted-foreground">Load Time</p>
                                 </div>
                                 <div className="bg-muted/30 border border-border rounded-xl p-3 text-center">
-                                    <p className="text-lg font-bold text-secondary">{Math.round(analysis.pageSize / 1024)}KB</p>
+                                    <p className="text-lg font-bold text-foreground">{Math.round(analysis.pageSize / 1024)}KB</p>
                                     <p className="text-[10px] text-muted-foreground">Page Size</p>
                                 </div>
                                 <div className="bg-muted/30 border border-border rounded-xl p-3 text-center">
@@ -259,13 +221,14 @@ export default function Report() {
                 </div>
 
                 {/* Tabs */}
-                <div className="flex gap-1 mb-6 overflow-x-auto pb-1" style={{ animationDelay: "200ms" }}>
+                <div className="flex gap-1 mb-6 overflow-x-auto pb-1" role="tablist">
                     {tabs.map((tab) => (
                         <button
                             key={tab.id}
+                            role="tab"
+                            aria-selected={activeTab === tab.id}
                             onClick={() => setActiveTab(tab.id)}
                             className={`px-5 py-2.5 rounded-xl text-sm font-medium transition-all whitespace-nowrap ${activeTab === tab.id ? "bg-primary text-primary-foreground" : "bg-card border border-border text-muted-foreground hover:text-foreground hover:bg-muted/50"}`}
-                            style={activeTab === tab.id ? { color: "var(--background)" } : {}}
                         >
                             {tab.label}
                             {tab.id === "issues" && issues.length > 0 && <span className="ml-1.5 px-1.5 py-0.5 rounded-full text-[10px] bg-danger/20 text-danger">{issues.length}</span>}
@@ -274,7 +237,7 @@ export default function Report() {
                 </div>
 
                 {/* Tab Content */}
-                <div key={activeTab}>
+                <div key={activeTab} role="tabpanel">
                     {activeTab === "overview" && (
                         <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
                             {/* Issues Summary */}
@@ -322,15 +285,15 @@ export default function Report() {
                                     <div className="grid grid-cols-3 gap-3">
                                         <div className="glass rounded-xl p-4 text-center">
                                             <p className="text-2xl font-bold text-primary">{links.internal}</p>
-                                            <p className="text-xs text-gray-500">Internal</p>
+                                            <p className="text-xs text-muted-foreground">Internal</p>
                                         </div>
                                         <div className="glass rounded-xl p-4 text-center">
-                                            <p className="text-2xl font-bold text-secondary">{links.external}</p>
-                                            <p className="text-xs text-gray-500">External</p>
+                                            <p className="text-2xl font-bold text-foreground">{links.external}</p>
+                                            <p className="text-xs text-muted-foreground">External</p>
                                         </div>
                                         <div className="glass rounded-xl p-4 text-center">
                                             <p className="text-2xl font-bold text-accent">{links.total}</p>
-                                            <p className="text-xs text-gray-500">Total</p>
+                                            <p className="text-xs text-muted-foreground">Total</p>
                                         </div>
                                     </div>
                                 </div>
@@ -342,16 +305,16 @@ export default function Report() {
                                     </h3>
                                     <div className="grid grid-cols-3 gap-3">
                                         <div className="glass rounded-xl p-4 text-center">
-                                            <p className="text-2xl font-bold">{images.total}</p>
-                                            <p className="text-xs text-gray-500">Total</p>
+                                            <p className="text-2xl font-bold text-foreground">{images.total}</p>
+                                            <p className="text-xs text-muted-foreground">Total</p>
                                         </div>
                                         <div className="glass rounded-xl p-4 text-center">
                                             <p className="text-2xl font-bold text-success">{images.withAlt}</p>
-                                            <p className="text-xs text-gray-500">With Alt</p>
+                                            <p className="text-xs text-muted-foreground">With Alt</p>
                                         </div>
                                         <div className="glass rounded-xl p-4 text-center">
                                             <p className={`text-2xl font-bold ${images.missingAlt > 0 ? "text-danger" : "text-success"}`}>{images.missingAlt}</p>
-                                            <p className="text-xs text-gray-500">Missing Alt</p>
+                                            <p className="text-xs text-muted-foreground">Missing Alt</p>
                                         </div>
                                     </div>
                                 </div>
@@ -360,7 +323,7 @@ export default function Report() {
                             {/* Headings */}
                             <div className="bg-card border border-border rounded-2xl p-6">
                                 <h3 className="text-lg font-semibold text-foreground mb-4 flex items-center gap-2">
-                                    <Heading size={20} className="text-secondary" />
+                                    <Heading size={20} className="text-foreground" />
                                     Heading Structure
                                 </h3>
                                 <div className="space-y-2">
@@ -369,20 +332,20 @@ export default function Report() {
                                         const maxBar = Math.max(headings.h1, headings.h2, headings.h3, headings.h4, headings.h5, headings.h6, 1);
                                         return (
                                             <div key={tag} className="flex items-center gap-3">
-                                                <span className="text-xs font-mono text-gray-400 w-6 uppercase">{tag}</span>
-                                                <div className="flex-1 h-6 rounded-lg bg-white/5 overflow-hidden">
+                                                <span className="text-xs font-mono text-muted-foreground w-6 uppercase">{tag}</span>
+                                                <div className="flex-1 h-6 rounded-lg bg-muted overflow-hidden">
                                                     <div className="h-full rounded-lg gradient-bg transition-all" style={{ width: `${(count / maxBar) * 100}%`, minWidth: count > 0 ? "20px" : "0" }} />
                                                 </div>
-                                                <span className={`text-sm font-bold w-6 text-right ${tag === "h1" && count !== 1 ? "text-danger" : ""}`}>{count}</span>
+                                                <span className={`text-sm font-bold w-6 text-right ${tag === "h1" && count !== 1 ? "text-danger" : "text-foreground"}`}>{count}</span>
                                             </div>
                                         );
                                     })}
                                 </div>
                                 {headings.h1Texts && headings.h1Texts.length > 0 && (
-                                    <div className="mt-4 p-3 rounded-xl bg-white/3 border border-white/5">
-                                        <p className="text-xs text-gray-500 mb-1">H1 Text:</p>
+                                    <div className="mt-4 p-3 rounded-xl bg-muted/50 border border-border">
+                                        <p className="text-xs text-muted-foreground mb-1">H1 Text:</p>
                                         {headings.h1Texts.map((text, i) => (
-                                            <p key={i} className="text-sm text-gray-300 truncate">
+                                            <p key={i} className="text-sm text-foreground truncate">
                                                 {text}
                                             </p>
                                         ))}
@@ -399,19 +362,19 @@ export default function Report() {
                                 {keywords.length > 0 ? (
                                     <div className="space-y-2">
                                         {keywords.map((kw, i) => (
-                                            <div key={kw.word} className="flex items-center gap-3">
-                                                <span className="text-xs text-gray-500 w-4">{i + 1}</span>
-                                                <span className="flex-1 text-sm font-medium">{kw.word}</span>
-                                                <span className="text-xs text-gray-400">{kw.count}×</span>
-                                                <div className="w-16 h-1.5 rounded-full bg-white/5 overflow-hidden">
+                                            <div key={`${kw.word}-${i}`} className="flex items-center gap-3">
+                                                <span className="text-xs text-muted-foreground w-4">{i + 1}</span>
+                                                <span className="flex-1 text-sm font-medium text-foreground">{kw.word}</span>
+                                                <span className="text-xs text-muted-foreground">{kw.count}×</span>
+                                                <div className="w-16 h-1.5 rounded-full bg-muted overflow-hidden">
                                                     <div className="h-full rounded-full bg-accent" style={{ width: `${Math.min(kw.density * 10, 100)}%` }} />
                                                 </div>
-                                                <span className="text-xs text-gray-500 w-12 text-right">{kw.density}%</span>
+                                                <span className="text-xs text-muted-foreground w-12 text-right">{kw.density}%</span>
                                             </div>
                                         ))}
                                     </div>
                                 ) : (
-                                    <p className="text-sm text-gray-500">No keyword data available.</p>
+                                    <p className="text-sm text-muted-foreground">No keyword data available.</p>
                                 )}
                             </div>
                         </div>
@@ -445,7 +408,7 @@ export default function Report() {
                                             </div>
                                         </div>
                                         {meta.value ? <p className="text-sm text-muted-foreground break-all">{meta.value}</p> : <p className="text-sm text-danger/60 italic">Missing</p>}
-                                        {meta.ideal && <p className="text-[10px] text-gray-600 mt-1">Ideal: {meta.ideal}</p>}
+                                        {meta.ideal && <p className="text-[10px] text-muted-foreground mt-1">Ideal: {meta.ideal}</p>}
                                     </div>
                                 ))}
                             </div>
@@ -509,22 +472,35 @@ export default function Report() {
                             {issues.length > 0 ? (
                                 <>
                                     {/* Issue filters */}
-                                    <div className="flex items-center gap-3 mb-4 flex-wrap">
+                                    <div className="flex items-center gap-3 mb-4 flex-wrap" role="group" aria-label="Filter issues by severity">
                                         <span className="text-sm text-muted-foreground">Filter:</span>
-                                        <span className="severity-critical px-2.5 py-1 rounded-full text-xs font-semibold">{criticalCount} Critical</span>
-                                        <span className="severity-warning px-2.5 py-1 rounded-full text-xs font-semibold">{warningCount} Warnings</span>
-                                        <span className="severity-info px-2.5 py-1 rounded-full text-xs font-semibold">{infoCount} Info</span>
+                                        {[
+                                            { id: "all", label: `All ${issues.length}`, className: "bg-muted text-foreground border border-border" },
+                                            { id: "critical", label: `${criticalCount} Critical`, className: "severity-critical" },
+                                            { id: "warning", label: `${warningCount} Warnings`, className: "severity-warning" },
+                                            { id: "info", label: `${infoCount} Info`, className: "severity-info" },
+                                        ].map((option) => (
+                                            <button
+                                                key={option.id}
+                                                onClick={() => setSeverityFilter(option.id)}
+                                                aria-pressed={severityFilter === option.id}
+                                                className={`px-2.5 py-1 rounded-full text-xs font-semibold transition-opacity ${option.className} ${severityFilter === option.id ? "ring-2 ring-primary/40" : "opacity-60 hover:opacity-100"}`}
+                                            >
+                                                {option.label}
+                                            </button>
+                                        ))}
                                     </div>
                                     <div className="space-y-3">
-                                        {issues.map((issue, i) => (
-                                            <IssueCard key={i} issue={issue} />
+                                        {visibleIssues.map((issue, i) => (
+                                            <IssueCard key={`${severityFilter}-${i}`} issue={issue} />
                                         ))}
+                                        {visibleIssues.length === 0 && <p className="text-sm text-muted-foreground text-center py-8">No issues with this severity.</p>}
                                     </div>
                                 </>
                             ) : (
                                 <div className="bg-card border border-border rounded-2xl p-12 text-center">
                                     <div className="w-16 h-16 rounded-full bg-success/10 flex items-center justify-center mx-auto mb-4">
-                                        <AlertCircle size={32} className="text-success" />
+                                        <CheckCircle size={32} className="text-success" />
                                     </div>
                                     <h3 className="text-lg font-semibold text-foreground mb-2">No Issues Found!</h3>
                                     <p className="text-sm text-muted-foreground">Your website is following SEO best practices.</p>

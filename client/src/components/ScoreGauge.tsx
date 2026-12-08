@@ -6,9 +6,11 @@ interface ScoreGaugeProps {
 }
 
 export default function ScoreGauge({ score, size = 140, strokeWidth = 10, label }: ScoreGaugeProps) {
+    // Guard against missing or out-of-range scores so the ring never overflows
+    const value = Math.min(100, Math.max(0, Math.round(Number(score) || 0)));
     const radius = (size - strokeWidth) / 2;
     const circumference = 2 * Math.PI * radius;
-    const progress = (score / 100) * circumference;
+    const progress = (value / 100) * circumference;
     const offset = circumference - progress;
 
     const getColor = (s: number) => {
@@ -17,12 +19,12 @@ export default function ScoreGauge({ score, size = 140, strokeWidth = 10, label 
         return "#ef4444";
     };
 
-    const color = getColor(score);
+    const color = getColor(value);
 
     return (
         <div className="flex flex-col items-center gap-2">
-            <div className="relative" style={{ width: size, height: size }}>
-                <svg width={size} height={size} style={{ transform: "rotate(-90deg)" }}>
+            <div className="relative" style={{ width: size, height: size }} role="img" aria-label={`${label || "Score"}: ${value} out of 100`}>
+                <svg width={size} height={size} style={{ transform: "rotate(-90deg)" }} aria-hidden="true">
                     {/* Background circle */}
                     <circle cx={size / 2} cy={size / 2} r={radius} fill="none" stroke="var(--border)" strokeWidth={strokeWidth} />
                     {/* Progress circle */}
@@ -44,7 +46,7 @@ export default function ScoreGauge({ score, size = 140, strokeWidth = 10, label 
                 {/* Score text */}
                 <div className="absolute inset-0 flex flex-col items-center justify-center">
                     <span className="font-medium" style={{ fontSize: size * 0.28, color }}>
-                        {score}
+                        {value}
                     </span>
                 </div>
             </div>
