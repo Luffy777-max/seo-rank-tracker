@@ -1,4 +1,3 @@
-
 import jwt from "jsonwebtoken";
 
 const auth = async (req, res, next) => {
@@ -23,7 +22,9 @@ const auth = async (req, res, next) => {
             });
         }
 
-        const decoded = jwt.verify(token, process.env.JWT_SECRET);
+        const decoded = jwt.verify(token, process.env.JWT_SECRET, {
+            algorithms: ["HS256"]
+        });
 
         if (!decoded.id) {
             return res.status(401).json({
@@ -32,14 +33,11 @@ const auth = async (req, res, next) => {
             });
         }
 
-        // Keep this property name consistent with rankController.js
-        req.userID = decoded.id;
+        req.userId = decoded.id;
 
         next();
 
-    } catch (error) {
-        console.error("Authentication error:", error.message);
-
+    } catch {
         return res.status(401).json({
             success: false,
             message: "Not authorized, token failed"
