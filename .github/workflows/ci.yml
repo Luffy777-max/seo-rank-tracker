@@ -17,8 +17,8 @@ jobs:
             run:
                 working-directory: client
         steps:
-            - uses: actions/checkout@v4
-            - uses: actions/setup-node@v4
+            - uses: actions/checkout@v5
+            - uses: actions/setup-node@v6
               with:
                   node-version: 22
                   cache: npm
@@ -34,14 +34,14 @@ jobs:
             run:
                 working-directory: server
         steps:
-            - uses: actions/checkout@v4
-            - uses: actions/setup-node@v4
+            - uses: actions/checkout@v5
+            - uses: actions/setup-node@v6
               with:
                   node-version: 22
                   cache: npm
                   cache-dependency-path: server/package-lock.json
             # The tests run against an in-memory MongoDB, so no database or API keys are needed
-            - uses: actions/cache@v4
+            - uses: actions/cache@v5
               with:
                   path: |
                       ~/.cache/mongodb-binaries
