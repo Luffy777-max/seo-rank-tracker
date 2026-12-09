@@ -1,29 +1,43 @@
-/* eslint-disable @typescript-eslint/no-explicit-any */
 import { homeHowItWorksData } from "../../assets/assets";
+import Reveal from "../Reveal";
+import TiltCard from "../TiltCard";
 
 export default function HowItWorks() {
     return (
-        <section className="relative max-w-5xl md:min-h-[80vh] mx-auto px-4 py-24 overflow-hidden">
-            <div className="text-center mb-16 animate-slide-up">
-                <h2 className="text-3xl sm:text-4xl font-semibold mb-6 text-foreground">
-                    How It <span className="gradient-text">Works</span>
-                </h2>
-                <p className="text-muted-foreground max-w-xl mx-auto">Rank Pilot uses advanced browser automation and AI to simulate a real user experience and provide deep SEO insights.</p>
+        <section id="how-it-works" className="relative mx-auto max-w-5xl px-4 py-24 sm:py-28">
+            <div className="text-center">
+                <Reveal>
+                    <p className="text-xs uppercase tracking-[0.2em] text-accent">Three steps</p>
+                </Reveal>
+                <Reveal delay={70}>
+                    <h2 className="mt-3 text-3xl font-semibold tracking-tight text-foreground sm:text-4xl">
+                        How it <span className="gradient-text">works</span>
+                    </h2>
+                </Reveal>
+                <Reveal delay={140}>
+                    <p className="mx-auto mt-4 max-w-xl text-muted-foreground">
+                        No crawl budget, no guessing. One page in, one honest report out.
+                    </p>
+                </Reveal>
             </div>
 
-            <div className="relative grid grid-cols-1 md:grid-cols-3 gap-8">
-                {/* Connecting Line (Desktop) */}
-                <div className="hidden md:block absolute top-[110px] left-[15%] right-[15%] h-px border-t border-dashed border-border pointer-events-none z-0"></div>
+            <div className="relative mt-16 grid grid-cols-1 gap-6 md:grid-cols-3">
+                {/* Connecting line sits behind the cards */}
+                <div className="pointer-events-none absolute left-[14%] right-[14%] top-[86px] hidden h-px border-t border-dashed border-border md:block" aria-hidden="true" />
 
-                {homeHowItWorksData.map((step: any, i: number) => (
-                    <div key={step.num} className="relative z-10 animate-slide-up" style={{ animationDelay: `${i * 100}ms` }}>
-                        <div className="bg-card border border-border rounded-2xl p-8 text-center h-full hover:bg-muted transition-all group/step">
-                            <div className="text-5xl font-bold text-primary/10 mb-4 group-hover/step:text-primary/20 transition-colors">{step.num}</div>
-                            <div className="size-14 rounded-xl flex items-center justify-center mx-auto mb-5 text-primary/80 border border-primary/20 bg-muted/40 group-hover/step:border-primary/40 transition-all">{step.icon}</div>
-                            <h3 className=" mb-2 text-foreground">{step.title}</h3>
-                            <p className="text-sm text-muted-foreground">{step.desc}</p>
-                        </div>
-                    </div>
+                {homeHowItWorksData.map((step, index) => (
+                    <Reveal key={step.num} delay={index * 110}>
+                        <TiltCard max={6} className="h-full">
+                            <div className="flex h-full flex-col items-center p-7 text-center">
+                                <span className="font-mono text-xs tracking-[0.3em] text-muted-foreground">{step.num}</span>
+                                <div className="mt-4 inline-flex size-12 items-center justify-center rounded-2xl border border-accent/25 bg-accent/10 text-accent">
+                                    {step.icon}
+                                </div>
+                                <h3 className="mt-5 text-base font-medium text-foreground">{step.title}</h3>
+                                <p className="mt-2 text-sm leading-relaxed text-muted-foreground">{step.desc}</p>
+                            </div>
+                        </TiltCard>
+                    </Reveal>
                 ))}
             </div>
         </section>

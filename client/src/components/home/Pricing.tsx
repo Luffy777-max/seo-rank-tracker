@@ -1,61 +1,108 @@
 import { Link } from "react-router-dom";
-import { CheckCircle } from "lucide-react";
+import { CheckCircle, ArrowUpRight } from "lucide-react";
+import Reveal from "../Reveal";
+import TiltCard from "../TiltCard";
+import { REPOSITORY_URL } from "../../assets/assets";
+
+const FREE_FEATURES = [
+    "5 AI-assisted audits per day",
+    "Scores, issues and fix suggestions",
+    "Keyword and heading breakdown",
+    "CSV export of issues",
+    "Rank tracking for any keyword",
+];
+
+const PRO_FEATURES = [
+    "Everything in Free",
+    "Higher daily audit allowance",
+    "Priority analysis queue",
+    "Scheduled email reports",
+    "API access",
+];
 
 export default function Pricing() {
     return (
-        <section className="relative md:min-h-screen flex flex-col justify-center items-center max-lg:py-24">
-            <div className="bg-dot-pattern absolute inset-0 -z-1 opacity-10"></div>
-            <div className="max-w-5xl w-full mx-auto px-4 ">
-                <div className="text-center mb-14">
-                    <h2 className="text-3xl sm:text-4xl font-semibold mb-4 text-foreground">
-                        Simple <span className="gradient-text">Pricing</span>
+        <section id="pricing" className="relative mx-auto max-w-5xl px-4 py-24 sm:py-28">
+            <div className="text-center">
+                <Reveal>
+                    <p className="text-xs uppercase tracking-[0.2em] text-accent">Pricing</p>
+                </Reveal>
+                <Reveal delay={70}>
+                    <h2 className="mt-3 text-3xl font-semibold tracking-tight text-foreground sm:text-4xl">
+                        Start free, <span className="gradient-text">stay free</span>
                     </h2>
-                    <p className="text-muted-foreground">Start free. Upgrade when you need more.</p>
-                </div>
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-6 max-w-3xl mx-auto">
-                    {/* Free */}
-                    <div className="bg-card border border-border rounded-2xl p-8 flex flex-col">
-                        <h3 className="text-xl font-semibold mb-1 text-foreground">Free</h3>
-                        <div className="flex items-baseline gap-1 mb-6">
-                            <span className="text-4xl font-bold text-foreground">$0</span>
-                            <span className="text-muted-foreground">/month</span>
-                        </div>
-                        <ul className="space-y-3 mb-8 flex-1">
-                            {["5 analyses per day", "Full SEO report", "Keyword analysis", "Issue detection", "Export results"].map((item) => (
-                                <li key={item} className="flex items-center gap-2 text-sm text-muted-foreground">
-                                    <CheckCircle size={16} className="text-primary shrink-0" />
-                                    {item}
-                                </li>
-                            ))}
-                        </ul>
-                        <Link to="/register" className="block w-full py-3 rounded-xl bg-primary/10 text-foreground text-center text-sm  hover:opacity-90 transition-colors">
-                            Get Started Free
-                        </Link>
-                    </div>
+                </Reveal>
+                <Reveal delay={140}>
+                    <p className="mx-auto mt-4 max-w-xl text-muted-foreground">
+                        The whole audit and tracking workflow is usable on the free plan.
+                    </p>
+                </Reveal>
+            </div>
 
-                    {/* Pro */}
-                    <div className="relative rounded-2xl p-8 flex flex-col bg-card border border-primary/30 overflow-hidden">
-                        <div className="absolute top-4 right-4 px-3 py-1 rounded-full bg-primary text-primary-foreground text-xs font-medium" style={{ color: "var(--background)" }}>
-                            Popular
+            <div className="mt-14 grid grid-cols-1 gap-6 md:grid-cols-2">
+                <Reveal>
+                    <TiltCard max={4} className="h-full">
+                        <div className="flex h-full flex-col p-8">
+                            <div className="flex items-center justify-between">
+                                <h3 className="text-xl font-semibold text-foreground">Free</h3>
+                                <span className="rounded-full bg-success/10 px-2.5 py-1 text-[10px] font-medium uppercase tracking-wide text-success">Available</span>
+                            </div>
+                            <div className="mt-4 flex items-baseline gap-1">
+                                <span className="text-4xl font-bold text-foreground">$0</span>
+                                <span className="text-muted-foreground">/month</span>
+                            </div>
+                            <ul className="mt-7 space-y-3">
+                                {FREE_FEATURES.map((item) => (
+                                    <li key={item} className="flex items-start gap-2 text-sm text-muted-foreground">
+                                        <CheckCircle size={16} className="mt-0.5 shrink-0 text-success" />
+                                        {item}
+                                    </li>
+                                ))}
+                            </ul>
+                            <Link
+                                to="/register"
+                                className="mt-8 block w-full rounded-xl bg-primary py-3 text-center text-sm font-semibold text-primary-foreground transition-transform hover:-translate-y-0.5 hover:opacity-95"
+                            >
+                                Create a free account
+                            </Link>
                         </div>
-                        <h3 className="text-xl font-semibold mb-1 text-foreground">Pro</h3>
-                        <div className="flex items-baseline gap-1 mb-6">
-                            <span className="text-4xl font-bold text-primary">$19</span>
-                            <span className="text-muted-foreground">/month</span>
+                    </TiltCard>
+                </Reveal>
+
+                <Reveal delay={110}>
+                    <TiltCard max={4} className="h-full">
+                        <div className="relative flex h-full flex-col p-8">
+                            <div className="absolute right-6 top-6 rounded-full border border-accent/25 bg-accent/10 px-2.5 py-1 text-[10px] font-medium uppercase tracking-wide text-accent">
+                                Planned
+                            </div>
+                            <h3 className="text-xl font-semibold text-foreground">Pro</h3>
+                            <div className="mt-4 flex items-baseline gap-1">
+                                <span className="text-4xl font-bold text-primary">$19</span>
+                                <span className="text-muted-foreground">/month</span>
+                            </div>
+                            <ul className="mt-7 space-y-3">
+                                {PRO_FEATURES.map((item) => (
+                                    <li key={item} className="flex items-start gap-2 text-sm text-muted-foreground">
+                                        <CheckCircle size={16} className="mt-0.5 shrink-0 text-accent" />
+                                        {item}
+                                    </li>
+                                ))}
+                            </ul>
+                            <a
+                                href={`${REPOSITORY_URL}/issues/new?title=Pro%20plan%20interest&body=I%27d%20like%20to%20use%20the%20Pro%20features.`}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="mt-8 flex w-full items-center justify-center gap-2 rounded-xl border border-border bg-card py-3 text-center text-sm font-semibold text-foreground transition-transform hover:-translate-y-0.5 hover:bg-muted/50"
+                            >
+                                Register interest
+                                <ArrowUpRight size={15} />
+                            </a>
+                            <p className="mt-3 text-center text-[11px] text-muted-foreground">
+                                Pro is not on sale yet — payments are not wired up.
+                            </p>
                         </div>
-                        <ul className="space-y-3 mb-8 flex-1">
-                            {["Unlimited analyses", "Priority processing", "Competitor analysis", "Historical tracking", "API access", "Email reports"].map((item) => (
-                                <li key={item} className="flex items-center gap-2 text-sm text-muted-foreground">
-                                    <CheckCircle size={16} className="text-primary shrink-0" />
-                                    {item}
-                                </li>
-                            ))}
-                        </ul>
-                        <button className="w-full py-3 rounded-xl bg-primary text-primary-foreground text-center text-sm hover:opacity-90 transition-opacity" style={{ color: "var(--background)" }}>
-                            Upgrade to Pro
-                        </button>
-                    </div>
-                </div>
+                    </TiltCard>
+                </Reveal>
             </div>
         </section>
     );
