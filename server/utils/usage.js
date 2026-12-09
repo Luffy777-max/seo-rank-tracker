@@ -62,3 +62,25 @@ export async function refundAnalysis(userId, now = new Date()) {
         { $inc: { analysisCount: -1 } }
     );
 }
+
+// Give several analyses back at once (e.g. jobs interrupted by a restart)
+export async function refundAnalyses(userId, count, now = new Date()) {
+    const amount = Math.max(0, Math.trunc(Number(count) || 0));
+    if (!amount) return;
+
+    // never let the counter drop below zero
+    const user = await User.findById(userId).select("analysisCount lastAnalysisDate");
+    if (!user || !user.lastAnalysisDate || user.lastAnalysisDate < startOfUtcDay(now)) return;
+
+    const decrement = Math.min(amount, user.analysisCount || 0);
+    if (!decrement) return;
+
+    await User.updateOne(
+        {
+            _id: userId,
+            analysisCount: { $gte: decrement },
+            lastAnalysisDate: { $gte: startOfUtcDay(now) },
+        },
+        { $inc: { analysisCount: -decrement } }
+    );
+}

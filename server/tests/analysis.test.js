@@ -252,6 +252,8 @@ test("analyses left unfinished by a crash are marked failed, recent ones are lef
         { userId: user.id, url: "https://stuck.com/", status: "processing" },
         { userId: user.id, url: "https://recent.com/", status: "processing" },
     ]);
+    // Two analyses were counted today; only the interrupted one should be given back
+    await User.updateOne({ _id: user.id }, { analysisCount: 2, lastAnalysisDate: new Date() });
     // Bypass Mongoose so updatedAt can be set in the past
     await Analysis.collection.updateOne({ _id: stuck._id }, { $set: { updatedAt: new Date(Date.now() - 30 * 60 * 1000) } });
 
@@ -261,4 +263,6 @@ test("analyses left unfinished by a crash are marked failed, recent ones are lef
     assert.equal(stuckNow.status, "failed");
     assert.match(stuckNow.error, /interrupted/i);
     assert.equal((await Analysis.findById(recent._id)).status, "processing");
+    // The interrupted analysis is refunded; the still-running one is not
+    assert.equal((await User.findById(user.id)).analysisCount, 1);
 });
