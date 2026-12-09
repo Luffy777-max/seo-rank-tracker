@@ -224,3 +224,292 @@ button {
 ::-webkit-scrollbar-thumb:hover {
     background: var(--scroll-thumb-hover);
 }
+
+/* ---------------------------------------------------------------------------
+   Depth & motion
+   A small 3D layer used by the landing page. Everything degrades to a static
+   layout when the visitor prefers reduced motion or has no fine pointer.
+--------------------------------------------------------------------------- */
+
+@theme {
+    --font-display: "DM Serif Display", Georgia, serif;
+}
+
+html {
+    scroll-padding-top: 5rem;
+}
+
+body {
+    -webkit-font-smoothing: antialiased;
+    text-rendering: optimizeLegibility;
+}
+
+/* Focus ring that works on both themes */
+:where(a, button, input, select, textarea, [tabindex]):focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 3px;
+    border-radius: 0.5rem;
+}
+
+.skip-link {
+    position: fixed;
+    top: 0;
+    left: 1rem;
+    z-index: 100;
+    padding: 0.75rem 1.25rem;
+    border-radius: 0.75rem;
+    background: var(--foreground);
+    color: var(--background);
+    font-size: 0.875rem;
+    opacity: 0;
+    transform: translateY(-150%);
+    transition: transform 150ms ease, opacity 150ms ease;
+}
+
+.skip-link:focus {
+    opacity: 1;
+    transform: translateY(1rem);
+}
+
+/* 3D primitives */
+.scene {
+    perspective: 1200px;
+    perspective-origin: 50% 40%;
+}
+
+.tilt {
+    transform: perspective(900px) rotateX(var(--rx, 0deg)) rotateY(var(--ry, 0deg)) translateZ(0) scale(var(--lift, 1));
+    transform-style: preserve-3d;
+    transition: transform 140ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.tilt-card {
+    position: relative;
+    border-radius: 1.25rem;
+    border: 1px solid var(--border);
+    background: var(--card);
+    overflow: hidden;
+    isolation: isolate;
+}
+
+.tilt-card-glow {
+    position: absolute;
+    inset: 0;
+    opacity: 0;
+    transition: opacity 220ms ease;
+    background: radial-gradient(
+        420px circle at var(--mx, 50%) var(--my, 50%),
+        color-mix(in srgb, var(--accent) 22%, transparent),
+        transparent 60%
+    );
+    pointer-events: none;
+}
+
+.tilt-card:hover .tilt-card-glow {
+    opacity: 1;
+}
+
+.tilt-card::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    background: linear-gradient(140deg, rgba(255, 255, 255, 0.28), transparent 40%);
+    opacity: 0;
+    transition: opacity 220ms ease;
+    pointer-events: none;
+    mix-blend-mode: soft-light;
+}
+
+.tilt-card:hover::after {
+    opacity: 1;
+}
+
+/* Scroll reveal */
+.reveal {
+    opacity: 0;
+    transform: translate3d(0, var(--reveal-distance, 1.25rem), 0);
+    transition:
+        opacity 650ms cubic-bezier(0.22, 1, 0.36, 1),
+        transform 650ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.reveal.is-visible {
+    opacity: 1;
+    transform: none;
+}
+
+/* Aurora backdrop */
+.aurora-blob {
+    position: absolute;
+    border-radius: 50%;
+    filter: blur(70px);
+    opacity: 0.5;
+    will-change: transform;
+}
+
+.aurora-blob-a {
+    width: 34rem;
+    height: 34rem;
+    top: -14rem;
+    left: -8rem;
+    background: radial-gradient(circle, color-mix(in srgb, var(--accent) 55%, transparent), transparent 68%);
+    animation: drift-a 18s ease-in-out infinite alternate;
+}
+
+.aurora-blob-b {
+    width: 26rem;
+    height: 26rem;
+    top: 30%;
+    right: -10rem;
+    background: radial-gradient(circle, rgba(16, 185, 129, 0.4), transparent 68%);
+    animation: drift-b 22s ease-in-out infinite alternate;
+}
+
+.aurora-blob-c {
+    width: 30rem;
+    height: 30rem;
+    bottom: -18rem;
+    left: 30%;
+    background: radial-gradient(circle, rgba(168, 85, 247, 0.32), transparent 68%);
+    animation: drift-c 26s ease-in-out infinite alternate;
+}
+
+.dark .aurora-blob {
+    opacity: 0.38;
+}
+
+.aurora-spotlight {
+    position: absolute;
+    inset: 0;
+    opacity: var(--spot-opacity, 0);
+    transition: opacity 500ms ease;
+    background: radial-gradient(
+        520px circle at var(--spot-x, 50%) var(--spot-y, 20%),
+        color-mix(in srgb, var(--accent) 14%, transparent),
+        transparent 65%
+    );
+}
+
+.aurora-grid {
+    position: absolute;
+    inset-inline: -50%;
+    bottom: -8rem;
+    height: 40rem;
+    background-image:
+        linear-gradient(to right, color-mix(in srgb, var(--foreground) 12%, transparent) 1px, transparent 1px),
+        linear-gradient(to bottom, color-mix(in srgb, var(--foreground) 12%, transparent) 1px, transparent 1px);
+    background-size: 64px 64px;
+    transform: perspective(500px) rotateX(62deg);
+    transform-origin: top center;
+    mask-image: linear-gradient(to bottom, transparent, black 30%, black 60%, transparent);
+    opacity: 0.25;
+}
+
+@keyframes drift-a {
+    to {
+        transform: translate3d(4rem, 3rem, 0) scale(1.08);
+    }
+}
+
+@keyframes drift-b {
+    to {
+        transform: translate3d(-5rem, 2rem, 0) scale(0.95);
+    }
+}
+
+@keyframes drift-c {
+    to {
+        transform: translate3d(3rem, -3rem, 0) scale(1.05);
+    }
+}
+
+@keyframes float-slow {
+    0%,
+    100% {
+        transform: translate3d(0, var(--float-base, 0), 0);
+    }
+    50% {
+        transform: translate3d(0, calc(var(--float-base, 0px) - 10px), 0);
+    }
+}
+
+.float-slow {
+    animation: float-slow 7s ease-in-out infinite;
+}
+
+/* Originality touches */
+.wordmark-dot {
+    color: var(--accent);
+}
+
+.underline-sketch {
+    background-image: linear-gradient(to right, var(--accent), transparent);
+    background-repeat: no-repeat;
+    background-position: 0 100%;
+    background-size: 100% 2px;
+    padding-bottom: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+        animation-duration: 0.001ms !important;
+        animation-iteration-count: 1 !important;
+        transition-duration: 0.001ms !important;
+        scroll-behavior: auto !important;
+    }
+
+    .reveal {
+        opacity: 1;
+        transform: none;
+    }
+
+    .tilt {
+        transform: none !important;
+    }
+
+    .aurora-grid,
+    .shard,
+    .aurora-blob {
+        display: none;
+    }
+}
+
+@media (hover: none) {
+    .tilt {
+        transform: none;
+    }
+}
+
+/* Depth for the signed-in app */
+body {
+    background-image:
+        radial-gradient(70rem 45rem at 85% -15%, color-mix(in srgb, var(--accent) 9%, transparent), transparent 60%),
+        radial-gradient(50rem 40rem at -10% 110%, color-mix(in srgb, #a855f7 7%, transparent), transparent 60%);
+    background-attachment: fixed;
+}
+
+.glass {
+    box-shadow:
+        0 1px 2px rgba(0, 0, 0, 0.04),
+        0 18px 40px -34px rgba(0, 0, 0, 0.5);
+}
+
+a.glass {
+    transition: transform 220ms cubic-bezier(0.22, 1, 0.36, 1), background-color 220ms ease, border-color 220ms ease;
+}
+
+a.glass:hover {
+    transform: translateY(-3px);
+    border-color: color-mix(in srgb, var(--accent) 35%, var(--border));
+}
+
+/* Printing and full-page capture must not hide scroll-revealed sections */
+@media print {
+    .reveal {
+        opacity: 1 !important;
+        transform: none !important;
+    }
+}
