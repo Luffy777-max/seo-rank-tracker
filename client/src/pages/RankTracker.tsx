@@ -1,13 +1,32 @@
 import { useState, useEffect, useCallback } from "react";
 import { Link } from "react-router-dom";
-import { Target, Plus, RefreshCw, Trash2, TrendingUp, TrendingDown, Minus, ExternalLink, Clock, Loader2, X, Search, Globe, AlertCircle, Eye, EyeOff, Filter, ArrowUpDown, Download } from "lucide-react";
+import {
+    Plus,
+    RefreshCw,
+    Trash2,
+    TrendingUp,
+    TrendingDown,
+    Minus,
+    ExternalLink,
+    Clock,
+    Loader2,
+    X,
+    Search,
+    Globe,
+    AlertCircle,
+    Eye,
+    EyeOff,
+    Download,
+} from "lucide-react";
 import { toast } from "react-hot-toast";
 import { useApp } from "../context/AppContext";
 import { usePolling } from "../lib/usePolling";
 import { downloadCsv } from "../lib/export";
-import { getErrorMessage, getPositionClass } from "../lib/utils";
+import { getErrorMessage, getPositionTextClass } from "../lib/utils";
 import type { KeywordItem } from "../types";
 import usePageTitle from "../lib/usePageTitle";
+import PageHeader from "../components/PageHeader";
+import ConfirmDialog from "../components/ConfirmDialog";
 
 export default function RankTracker() {
     const { api } = useApp();
@@ -20,6 +39,7 @@ export default function RankTracker() {
     const [adding, setAdding] = useState(false);
     const [addError, setAddError] = useState("");
     const [deleting, setDeleting] = useState<string | null>(null);
+    const [pendingDelete, setPendingDelete] = useState<KeywordItem | null>(null);
     const [searchQuery, setSearchQuery] = useState("");
     const [statusFilter, setStatusFilter] = useState("all");
     const [sortBy, setSortBy] = useState("newest");
@@ -108,28 +128,27 @@ export default function RankTracker() {
         }
     };
 
-    const handleDelete = async (id: string) => {
-        if (!confirm("Delete this keyword tracking?")) return;
-        setDeleting(id);
+    const confirmDelete = async () => {
+        if (!pendingDelete) return;
+        const target = pendingDelete;
+        setDeleting(target._id);
         try {
-            await api.delete(`/api/rank/${id}`);
-            setKeywords((prev) => prev.filter((k) => k._id !== id));
+            await api.delete(`/api/rank/${target._id}`);
+            setKeywords((prev) => prev.filter((k) => k._id !== target._id));
             toast.success("Keyword deleted");
         } catch (error) {
             toast.error(getErrorMessage(error, "Couldn't delete this keyword."));
+        } finally {
+            setDeleting(null);
+            setPendingDelete(null);
         }
-        setDeleting(null);
     };
 
     const handleToggle = async (id: string) => {
         try {
             const res = await api.put(`/api/rank/${id}/toggle`);
             if (res.data.success) {
-                setKeywords((prev) =>
-                    prev.map((k) =>
-                        k._id === id ? { ...k, active: res.data.tracking.active } : k
-                    )
-                );
+                setKeywords((prev) => prev.map((k) => (k._id === id ? { ...k, active: res.data.tracking.active } : k)));
                 toast.success(res.data.tracking.active ? "Daily tracking resumed" : "Daily tracking paused");
             }
         } catch (error) {
@@ -138,9 +157,9 @@ export default function RankTracker() {
     };
 
     const getChangeIndicator = (change: number) => {
-        if (change > 0) return { icon: <TrendingUp size={14} />, text: `+${change}`, class: "text-emerald-500" };
-        if (change < 0) return { icon: <TrendingDown size={14} />, text: `${change}`, class: "text-danger" };
-        return { icon: <Minus size={14} />, text: "0", class: "text-muted-foreground" };
+        if (change > 0) return { icon: <TrendingUp size={13} />, text: `+${change}`, class: "text-success" };
+        if (change < 0) return { icon: <TrendingDown size={13} />, text: `${change}`, class: "text-danger" };
+        return { icon: <Minus size={13} />, text: "0", class: "text-muted-foreground" };
     };
 
     let processedData = [...keywords];
@@ -195,186 +214,218 @@ export default function RankTracker() {
     const hasFilters = searchQuery !== "" || statusFilter !== "all";
 
     return (
-        <div className="min-h-screen pt-16 md:pt-24 bg-background">
-            <div className="max-w-7xl mx-auto px-4 sm:px-6 py-8">
-                {/* Header */}
-                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-8">
-                    <div>
-                        <h1 className="text-2xl sm:text-3xl font-medium text-foreground">
-                            <span className="gradient-text">Rank Tracker</span>
-                        </h1>
-                        <p className="text-muted-foreground text-sm mt-1">Track your keyword rankings on Google — updated daily.</p>
-                    </div>
-                    <div className="flex items-center gap-2 self-start">
-                        {keywords.length > 0 && (
-                            <button onClick={exportKeywords} className="glass px-4 py-2.5 rounded-xl text-sm font-medium flex items-center gap-2 hover:bg-muted/50 transition-all text-foreground" id="export-keywords-btn">
-                                <Download size={16} />
-                                Export CSV
+        <div className="min-h-screen pt-16 md:pt-24">
+            <div className="mx-auto max-w-7xl px-4 py-10 sm:px-6">
+                <PageHeader
+                    index="05"
+                    kicker="Rank tracker"
+                    title={
+                        <>
+                            Google <span className="phrase text-accent">positions</span>
+                        </>
+                    }
+                    description="Track where your domain ranks for a keyword. Checks run daily and cover the first five result pages."
+                    actions={
+                        <>
+                            {keywords.length > 0 && (
+                                <button type="button" onClick={exportKeywords} className="btn btn-ghost" id="export-keywords-btn">
+                                    <Download size={14} />
+                                    Export CSV
+                                </button>
+                            )}
+                            <button type="button" onClick={() => setShowAddModal(true)} className="btn btn-ink" id="add-keyword-btn">
+                                <Plus size={14} />
+                                Track keyword
                             </button>
-                        )}
-                        <button onClick={() => setShowAddModal(true)} className="bg-primary px-5 py-2.5 rounded-xl text-sm font-semibold text-primary-foreground hover:opacity-90 transition-opacity flex items-center gap-2" id="add-keyword-btn">
-                            <Plus size={18} />
-                            Track Keyword
-                        </button>
-                    </div>
-                </div>
+                        </>
+                    }
+                />
 
-                {/* Filters Row */}
-                <div className="mb-6 flex flex-col md:flex-row gap-3">
-                    <div className="glass rounded-xl px-4 py-2.5 flex items-center gap-2 flex-1">
-                        <Search size={18} className="text-muted-foreground" />
-                        <input type="text" value={searchQuery} onChange={(e) => setSearchQuery(e.target.value)} placeholder="Search keywords or domains..." aria-label="Search keywords or domains" className="bg-transparent text-sm text-foreground placeholder-muted-foreground outline-none flex-1" id="rank-search-input" />
+                <div className="mb-6 flex flex-col gap-3 md:flex-row">
+                    <div className="flex flex-1 items-center gap-2 border border-border bg-card px-3 py-2">
+                        <Search size={16} className="shrink-0 text-muted-foreground" />
+                        <input
+                            type="text"
+                            value={searchQuery}
+                            onChange={(e) => setSearchQuery(e.target.value)}
+                            placeholder="Search keywords or domains"
+                            aria-label="Search keywords or domains"
+                            className="w-full bg-transparent text-sm text-foreground placeholder-muted-foreground outline-none"
+                            id="rank-search-input"
+                        />
                     </div>
 
                     <div className="flex gap-3">
-                        <div className="glass rounded-xl px-4 py-2.5 flex items-center gap-2">
-                            <Filter size={16} className="text-muted-foreground" />
-                            <select value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)} aria-label="Filter by tracking status" className="bg-transparent text-sm text-foreground outline-none appearance-none pr-4 cursor-pointer">
-                                <option value="all" className="bg-background">
-                                    All Status
-                                </option>
-                                <option value="active" className="bg-background">
-                                    Active
-                                </option>
-                                <option value="paused" className="bg-background">
-                                    Paused
-                                </option>
-                            </select>
-                        </div>
-                        <div className="glass rounded-xl px-4 py-2.5 flex items-center gap-2">
-                            <ArrowUpDown size={16} className="text-muted-foreground" />
-                            <select value={sortBy} onChange={(e) => setSortBy(e.target.value)} aria-label="Sort keywords" className="bg-transparent text-sm text-foreground outline-none appearance-none pr-4 cursor-pointer">
-                                <option value="newest" className="bg-background">
-                                    Newest First
-                                </option>
-                                <option value="rank_asc" className="bg-background">
-                                    Highest Ranked
-                                </option>
-                                <option value="rank_desc" className="bg-background">
-                                    Lowest Ranked
-                                </option>
-                                <option value="change" className="bg-background">
-                                    Biggest Gain
-                                </option>
-                            </select>
-                        </div>
+                        <select
+                            value={statusFilter}
+                            onChange={(e) => setStatusFilter(e.target.value)}
+                            aria-label="Filter by tracking status"
+                            className="field w-auto"
+                        >
+                            <option value="all">All status</option>
+                            <option value="active">Active</option>
+                            <option value="paused">Paused</option>
+                        </select>
+
+                        <select
+                            value={sortBy}
+                            onChange={(e) => setSortBy(e.target.value)}
+                            aria-label="Sort keywords"
+                            className="field w-auto"
+                        >
+                            <option value="newest">Newest first</option>
+                            <option value="rank_asc">Highest ranked</option>
+                            <option value="rank_desc">Lowest ranked</option>
+                            <option value="change">Biggest gain</option>
+                        </select>
                     </div>
                 </div>
 
-                {/* Keywords List */}
                 {loading ? (
-                    <div className="flex items-center justify-center py-30">
-                        <div className="size-7 border-2 border-primary border-t-transparent rounded-full animate-spin" />
+                    <div className="flex items-center justify-center py-24">
+                        <div className="spinner" />
                     </div>
                 ) : processedData.length === 0 ? (
-                    <div className="glass rounded-2xl p-12 text-center">
-                        <Target size={48} className="mx-auto text-muted-foreground mb-4 opacity-50" />
+                    <div className="panel ticks p-12 text-center">
                         {keywords.length > 0 && hasFilters ? (
                             <>
-                                <h3 className="text-lg font-semibold text-foreground mb-2">No matching keywords</h3>
-                                <p className="text-sm text-muted-foreground">Try a different search term or filter.</p>
+                                <h3 className="font-display text-2xl text-foreground">No matching keywords</h3>
+                                <p className="mt-2 text-sm text-muted-foreground">Try a different search term or filter.</p>
                             </>
                         ) : (
                             <>
-                                <h3 className="text-lg font-semibold text-foreground mb-2">No keywords tracked yet</h3>
-                                <p className="text-sm text-muted-foreground mb-6">Add your first keyword and URL to start tracking your Google rankings.</p>
-                                <button onClick={() => setShowAddModal(true)} className="bg-primary px-5 py-2.5 rounded-xl text-sm font-semibold text-primary-foreground hover:opacity-90 transition-opacity">
-                                    Track Your First Keyword
+                                <h3 className="font-display text-2xl text-foreground">No keywords tracked yet</h3>
+                                <p className="mt-2 text-sm text-muted-foreground">
+                                    Add your first keyword and URL to start tracking your Google rankings.
+                                </p>
+                                <button type="button" onClick={() => setShowAddModal(true)} className="btn btn-ink mt-6">
+                                    Track your first keyword
                                 </button>
                             </>
                         )}
                     </div>
                 ) : (
-                    <div className="space-y-3">
+                    <div className="divide-y divide-border border-y border-border">
                         {processedData.map((kw) => {
                             const change = getChangeIndicator(kw.positionChange);
                             const isChecking = kw.status === "checking";
 
                             return (
-                                <div key={kw._id} className={`glass rounded-xl p-5 hover:bg-muted/50 transition-all ${!kw.active ? "opacity-50" : ""}`}>
-                                    <div className="flex flex-col lg:flex-row lg:items-center gap-4">
-                                        {/* Rank badge */}
-                                        <div className="flex items-center gap-4 lg:w-32 shrink-0">
-                                            {isChecking ? (
-                                                <div className="w-16 h-16 rounded-xl glass flex items-center justify-center" role="status" aria-label="Checking ranking">
-                                                    <Loader2 size={24} className="text-primary animate-spin" />
-                                                </div>
-                                            ) : (
-                                                <div className={`w-16 h-16 rounded-xl flex items-center justify-center text-lg font-bold ${getPositionClass(kw.currentPosition)}`}>{kw.currentPosition ? `#${kw.currentPosition}` : "—"}</div>
-                                            )}
-                                            {kw.status === "completed" && kw.currentPosition && (
-                                                <div className="text-center mt-1">
-                                                    <div className={`flex items-center justify-center gap-1 text-sm font-medium ${change.class}`}>
-                                                        {change.icon}
-                                                        {change.text}
-                                                    </div>
-                                                    <p className="text-[10px] text-muted-foreground mt-0.5">change</p>
-                                                </div>
-                                            )}
-                                        </div>
-
-                                        <div className="flex-1 min-w-0">
-                                            <Link to={`/rank/${kw._id}`} className="text-base font-semibold text-foreground hover:text-primary transition-colors block truncate">
-                                                "{kw.keyword}"
-                                            </Link>
-                                            <div className="flex items-center gap-2 mt-1">
-                                                <Globe size={12} className="text-muted-foreground" />
-                                                <span className="text-sm text-muted-foreground truncate">{kw.domain}</span>
-                                                {kw.currentPage && <span className="text-xs text-muted-foreground bg-muted px-2 py-0.5 rounded-full">Page {kw.currentPage}</span>}
-                                                {!kw.active && <span className="text-xs text-muted-foreground bg-muted px-2 py-0.5 rounded-full">Paused</span>}
+                                <div
+                                    key={kw._id}
+                                    className={`flex flex-col gap-4 py-5 transition-colors hover:bg-muted/30 lg:flex-row lg:items-center lg:px-2 ${
+                                        !kw.active ? "opacity-55" : ""
+                                    }`}
+                                >
+                                    <div className="flex shrink-0 items-center gap-5 lg:w-40">
+                                        {isChecking ? (
+                                            <div className="flex size-16 items-center justify-center border border-border" role="status" aria-label="Checking ranking">
+                                                <Loader2 size={20} className="animate-spin text-accent" />
                                             </div>
-                                            {isChecking ? (
-                                                <p className="mt-1 text-xs text-muted-foreground">Checking Google now. This can take up to a minute...</p>
-                                            ) : kw.status === "failed" ? (
-                                                <p className="mt-1 text-xs text-danger flex items-start gap-1">
-                                                    <AlertCircle size={12} className="shrink-0 mt-0.5" />
-                                                    {kw.error || "The last rank check failed. Try refreshing."}
-                                                </p>
-                                            ) : kw.status === "completed" && !kw.currentPosition ? (
-                                                <p className="mt-1 text-xs text-muted-foreground">Not found in the first 5 pages of Google.</p>
-                                            ) : null}
-                                            {kw.lastChecked && (
-                                                <div className="flex items-center gap-1 mt-1 text-xs text-muted-foreground">
-                                                    <Clock size={10} />
-                                                    Last checked: {new Date(kw.lastChecked).toLocaleString()}
-                                                </div>
-                                            )}
-                                        </div>
-
-                                        {/* Stats */}
-                                        {!isChecking && (kw.status === "completed" || kw.lastChecked) && (
-                                            <div className="hidden md:flex items-center gap-5">
-                                                <div className="text-center">
-                                                    <p className="text-sm font-bold text-primary">{kw.bestPosition || "—"}</p>
-                                                    <p className="text-[10px] text-muted-foreground">Best</p>
-                                                </div>
-                                                <div className="text-center">
-                                                    <p className="text-sm font-bold text-accent">{kw.competitors?.length || 0}</p>
-                                                    <p className="text-[10px] text-muted-foreground">Competitors</p>
-                                                </div>
-                                            </div>
+                                        ) : (
+                                            <span className={`num w-16 text-4xl ${getPositionTextClass(kw.currentPosition)}`}>
+                                                {kw.currentPosition ? `#${kw.currentPosition}` : "—"}
+                                            </span>
                                         )}
 
-                                        {/* Actions */}
-                                        <div className="flex items-center gap-1.5 shrink-0">
-                                            <Link to={`/rank/${kw._id}`} className="p-2 rounded-lg hover:bg-muted text-muted-foreground hover:text-primary transition-all" title="View Details" aria-label={`View details for ${kw.keyword}`}>
-                                                <ExternalLink size={16} />
-                                            </Link>
-                                            <button onClick={() => handleRefresh(kw._id)} disabled={isChecking} className="p-2 rounded-lg hover:bg-muted text-muted-foreground hover:text-primary transition-all disabled:opacity-30" title="Refresh Ranking" aria-label={`Refresh ranking for ${kw.keyword}`}>
-                                                <RefreshCw size={16} className={isChecking ? "animate-spin" : ""} />
-                                            </button>
-                                            <button
-                                                onClick={() => handleToggle(kw._id)}
-                                                className={`p-2 rounded-lg hover:bg-muted transition-all ${kw.active ? "text-success hover:text-success" : "text-muted-foreground hover:text-foreground"}`}
-                                                title={kw.active ? "Pause Tracking" : "Resume Tracking"}
-                                                aria-label={`${kw.active ? "Pause" : "Resume"} daily tracking for ${kw.keyword}`}
-                                            >
-                                                {kw.active ? <Eye size={16} /> : <EyeOff size={16} />}
-                                            </button>
-                                            <button onClick={() => handleDelete(kw._id)} disabled={deleting === kw._id} className="p-2 rounded-lg hover:bg-danger/10 text-muted-foreground hover:text-danger transition-all disabled:opacity-50" title="Delete" aria-label={`Delete ${kw.keyword}`}>
-                                                {deleting === kw._id ? <Loader2 size={16} className="animate-spin" /> : <Trash2 size={16} />}
-                                            </button>
+                                        {kw.status === "completed" && kw.currentPosition && (
+                                            <div>
+                                                <div className={`flex items-center gap-1 font-mono text-xs ${change.class}`}>
+                                                    {change.icon}
+                                                    {change.text}
+                                                </div>
+                                                <p className="label mt-1 text-[10px]">change</p>
+                                            </div>
+                                        )}
+                                    </div>
+
+                                    <div className="min-w-0 flex-1">
+                                        <Link
+                                            to={`/rank/${kw._id}`}
+                                            className="block truncate text-base font-medium text-foreground transition-colors hover:text-accent"
+                                        >
+                                            {kw.keyword}
+                                        </Link>
+
+                                        <div className="mt-1 flex flex-wrap items-center gap-2">
+                                            <Globe size={12} className="text-muted-foreground" />
+                                            <span className="truncate font-mono text-xs text-muted-foreground">{kw.domain}</span>
+                                            {kw.currentPage && <span className="tag">Page {kw.currentPage}</span>}
+                                            {!kw.active && <span className="tag">Paused</span>}
                                         </div>
+
+                                        {isChecking ? (
+                                            <p className="mt-2 text-xs text-muted-foreground">Checking Google now. This can take up to a minute…</p>
+                                        ) : kw.status === "failed" ? (
+                                            <p className="mt-2 flex items-start gap-1 text-xs text-danger">
+                                                <AlertCircle size={12} className="mt-0.5 shrink-0" />
+                                                {kw.error || "The last rank check failed. Try refreshing."}
+                                            </p>
+                                        ) : kw.status === "completed" && !kw.currentPosition ? (
+                                            <p className="mt-2 text-xs text-muted-foreground">Not found in the first 5 pages of Google.</p>
+                                        ) : null}
+
+                                        {kw.lastChecked && (
+                                            <div className="mt-2 flex items-center gap-1 font-mono text-[11px] text-muted-foreground">
+                                                <Clock size={10} />
+                                                Last checked {new Date(kw.lastChecked).toLocaleString()}
+                                            </div>
+                                        )}
+                                    </div>
+
+                                    {!isChecking && (kw.status === "completed" || kw.lastChecked) && (
+                                        <div className="hidden items-center gap-6 md:flex">
+                                            <div className="text-center">
+                                                <p className="num text-2xl text-foreground">{kw.bestPosition || "—"}</p>
+                                                <p className="label mt-1 text-[10px]">Best</p>
+                                            </div>
+                                            <div className="text-center">
+                                                <p className="num text-2xl text-accent">{kw.competitors?.length || 0}</p>
+                                                <p className="label mt-1 text-[10px]">Rivals</p>
+                                            </div>
+                                        </div>
+                                    )}
+
+                                    <div className="flex shrink-0 items-center gap-1">
+                                        <Link
+                                            to={`/rank/${kw._id}`}
+                                            className="flex size-9 items-center justify-center border border-transparent text-muted-foreground transition-colors hover:border-border hover:text-accent"
+                                            title="View details"
+                                            aria-label={`View details for ${kw.keyword}`}
+                                        >
+                                            <ExternalLink size={15} />
+                                        </Link>
+                                        <button
+                                            type="button"
+                                            onClick={() => handleRefresh(kw._id)}
+                                            disabled={isChecking}
+                                            className="flex size-9 items-center justify-center border border-transparent text-muted-foreground transition-colors hover:border-border hover:text-accent disabled:opacity-30"
+                                            title="Refresh ranking"
+                                            aria-label={`Refresh ranking for ${kw.keyword}`}
+                                        >
+                                            <RefreshCw size={15} className={isChecking ? "animate-spin" : ""} />
+                                        </button>
+                                        <button
+                                            type="button"
+                                            onClick={() => handleToggle(kw._id)}
+                                            className={`flex size-9 items-center justify-center border border-transparent transition-colors hover:border-border ${
+                                                kw.active ? "text-success" : "text-muted-foreground hover:text-foreground"
+                                            }`}
+                                            title={kw.active ? "Pause tracking" : "Resume tracking"}
+                                            aria-label={`${kw.active ? "Pause" : "Resume"} daily tracking for ${kw.keyword}`}
+                                        >
+                                            {kw.active ? <Eye size={15} /> : <EyeOff size={15} />}
+                                        </button>
+                                        <button
+                                            type="button"
+                                            onClick={() => setPendingDelete(kw)}
+                                            disabled={deleting === kw._id}
+                                            className="flex size-9 items-center justify-center border border-transparent text-muted-foreground transition-colors hover:border-border hover:text-danger disabled:opacity-50"
+                                            title="Delete"
+                                            aria-label={`Delete ${kw.keyword}`}
+                                        >
+                                            {deleting === kw._id ? <Loader2 size={15} className="animate-spin" /> : <Trash2 size={15} />}
+                                        </button>
                                     </div>
                                 </div>
                             );
@@ -383,82 +434,90 @@ export default function RankTracker() {
                 )}
             </div>
 
-            {/* Add Modal */}
             {showAddModal && (
-                <div className="fixed inset-0 bg-black/60 backdrop-blur-sm z-50 flex items-center justify-center p-4" onMouseDown={(e) => e.target === e.currentTarget && closeModal()}>
-                    <div className="bg-background border border-border rounded-2xl p-6 w-full max-w-md" role="dialog" aria-modal="true" aria-labelledby="add-keyword-title">
-                        <div className="flex items-center justify-between mb-6">
-                            <h2 id="add-keyword-title" className="text-lg font-bold text-foreground">
-                                Track New Keyword
-                            </h2>
-                            <button onClick={closeModal} className="text-muted-foreground hover:text-foreground" aria-label="Close">
-                                <X size={20} />
+                <div
+                    className="fixed inset-0 z-50 flex items-center justify-center bg-black/55 p-4 backdrop-blur-[2px]"
+                    onMouseDown={(e) => e.target === e.currentTarget && closeModal()}
+                >
+                    <div className="panel ticks w-full max-w-md p-6" role="dialog" aria-modal="true" aria-labelledby="add-keyword-title">
+                        <div className="flex items-start justify-between">
+                            <div>
+                                <p className="label">New tracking</p>
+                                <h2 id="add-keyword-title" className="mt-2 font-display text-3xl text-foreground">
+                                    Track a keyword
+                                </h2>
+                            </div>
+                            <button type="button" onClick={closeModal} className="text-muted-foreground hover:text-foreground" aria-label="Close">
+                                <X size={18} />
                             </button>
                         </div>
 
                         {addError && (
-                            <div className="mb-4 px-4 py-3 rounded-xl severity-critical text-sm flex items-center gap-2" role="alert">
-                                <AlertCircle size={16} className="shrink-0" />
+                            <div className="mt-4 flex items-start gap-2 border border-danger/40 bg-danger/10 p-3 text-sm text-danger" role="alert">
+                                <AlertCircle size={16} className="mt-0.5 shrink-0" />
                                 {addError}
                             </div>
                         )}
 
-                        <form onSubmit={handleAdd} className="space-y-4">
-                            <div>
-                                <label htmlFor="modal-keyword" className="block text-sm font-medium text-foreground mb-1.5">
-                                    Keyword
-                                </label>
-                                <div className="relative">
-                                    <Search size={18} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-muted-foreground" />
-                                    <input
-                                        id="modal-keyword"
-                                        type="text"
-                                        value={newKeyword}
-                                        onChange={(e) => setNewKeyword(e.target.value)}
-                                        placeholder='e.g., "best seo tools"'
-                                        required
-                                        maxLength={100}
-                                        autoFocus
-                                        className="w-full pl-11 pr-4 py-3 rounded-xl bg-muted border border-border text-foreground placeholder-muted-foreground outline-none focus:border-primary/50 transition-colors text-sm"
-                                    />
-                                </div>
-                            </div>
-                            <div>
-                                <label htmlFor="modal-url" className="block text-sm font-medium text-foreground mb-1.5">
-                                    Website URL
-                                </label>
-                                <div className="relative">
-                                    <Globe size={18} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-muted-foreground" />
-                                    <input
-                                        id="modal-url"
-                                        type="text"
-                                        value={newUrl}
-                                        onChange={(e) => setNewUrl(e.target.value)}
-                                        placeholder="e.g., example.com"
-                                        required
-                                        className="w-full pl-11 pr-4 py-3 rounded-xl bg-muted border border-border text-foreground placeholder-muted-foreground outline-none focus:border-primary/50 transition-colors text-sm"
-                                    />
-                                </div>
-                            </div>
+                        <form onSubmit={handleAdd} className="mt-6 space-y-4">
+                            <label className="block">
+                                <span className="label block">Keyword</span>
+                                <input
+                                    id="modal-keyword"
+                                    type="text"
+                                    value={newKeyword}
+                                    onChange={(e) => setNewKeyword(e.target.value)}
+                                    placeholder="best seo tools"
+                                    required
+                                    maxLength={100}
+                                    autoFocus
+                                    className="field mt-2"
+                                />
+                            </label>
 
-                            <div className="bg-primary/5 border border-primary/20 rounded-xl p-3 text-xs text-muted-foreground">
-                                <p>💡 We'll search Google for your keyword, find your website's position (up to page 5), and track it daily.</p>
-                            </div>
+                            <label className="block">
+                                <span className="label block">Website URL</span>
+                                <input
+                                    id="modal-url"
+                                    type="text"
+                                    value={newUrl}
+                                    onChange={(e) => setNewUrl(e.target.value)}
+                                    placeholder="example.com"
+                                    required
+                                    className="field mt-2"
+                                />
+                            </label>
 
-                            <button type="submit" disabled={adding} className="w-full py-3 rounded-xl bg-primary font-semibold text-sm text-primary-foreground flex items-center justify-center gap-2 hover:opacity-90 transition-opacity disabled:opacity-50">
-                                {adding ? (
-                                    <Loader2 size={18} className="animate-spin" />
-                                ) : (
-                                    <>
-                                        <Target size={18} />
-                                        Start Tracking
-                                    </>
-                                )}
+                            <p className="border-t border-border pt-4 font-mono text-[11px] leading-relaxed text-muted-foreground">
+                                We search Google for this keyword, find your position in the first five result pages, and
+                                re-check it every day.
+                            </p>
+
+                            <button type="submit" disabled={adding} className="btn btn-ink w-full">
+                                {adding ? <Loader2 size={15} className="animate-spin" /> : "Start tracking"}
                             </button>
                         </form>
                     </div>
                 </div>
             )}
+
+            <ConfirmDialog
+                open={pendingDelete !== null}
+                title="Stop tracking this keyword?"
+                description={
+                    pendingDelete && (
+                        <>
+                            <span className="font-mono text-foreground">{pendingDelete.keyword}</span> and its ranking history for{" "}
+                            <span className="font-mono text-foreground">{pendingDelete.domain}</span> will be deleted. This cannot
+                            be undone.
+                        </>
+                    )
+                }
+                confirmLabel="Delete keyword"
+                busy={deleting !== null}
+                onConfirm={confirmDelete}
+                onCancel={() => setPendingDelete(null)}
+            />
         </div>
     );
 }

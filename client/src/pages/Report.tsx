@@ -2,7 +2,9 @@ import { useState, useEffect, useCallback } from "react";
 import { useParams, Link } from "react-router-dom";
 import ScoreGauge from "../components/ScoreGauge";
 import IssueCard from "../components/IssueCard";
-import { ArrowLeft, Globe, Clock, FileText, Image, Link2, Heading, Tag, AlertCircle, ExternalLink, Type, Search, Download, RefreshCw, CheckCircle } from "lucide-react";
+import TiltCard from "../components/TiltCard";
+import PageHeader from "../components/PageHeader";
+import { ArrowLeft, AlertCircle, ExternalLink, Download, RefreshCw, CheckCircle } from "lucide-react";
 import { useApp } from "../context/AppContext";
 import { usePolling } from "../lib/usePolling";
 import { downloadCsv, toFileSlug } from "../lib/export";
@@ -24,6 +26,13 @@ const emptyMeta: MetaTags = {
 };
 
 const SEVERITY_ORDER = ["critical", "warning", "info"];
+
+const CATEGORIES = [
+    { key: "seo", label: "SEO" },
+    { key: "performance", label: "Performance" },
+    { key: "accessibility", label: "Accessibility" },
+    { key: "bestPractices", label: "Best practices" },
+] as const;
 
 export default function Report() {
     const { id } = useParams();
@@ -61,17 +70,19 @@ export default function Report() {
 
     const tabs = [
         { id: "overview", label: "Overview" },
-        { id: "meta", label: "Meta Tags" },
+        { id: "meta", label: "Meta tags" },
         { id: "content", label: "Content" },
         { id: "issues", label: "Issues" },
     ];
 
     if (loading || (isRunning && !error)) {
         return (
-            <div className="min-h-screen bg-background flex items-center justify-center">
-                <div className="text-center" role="status">
-                    <div className="size-7 border-2 border-primary border-t-transparent rounded-full animate-spin mx-auto mb-4" />
-                    <p className="text-muted-foreground text-sm">{isRunning ? "Analyzing the page. This usually takes 15-30 seconds..." : "Loading report..."}</p>
+            <div className="flex min-h-screen items-center justify-center" role="status">
+                <div className="flex flex-col items-center gap-4 text-center">
+                    <div className="spinner" />
+                    <p className="label">
+                        {isRunning ? "Analyzing the page · usually 15–30 seconds" : "Loading report"}
+                    </p>
                 </div>
             </div>
         );
@@ -79,13 +90,13 @@ export default function Report() {
 
     if (error || !analysis) {
         return (
-            <div className="min-h-screen bg-background flex items-center justify-center px-4">
-                <div className="text-center bg-card border border-border rounded-2xl p-10">
-                    <AlertCircle size={48} className="mx-auto text-danger mb-4" />
-                    <h2 className="text-xl font-bold text-foreground mb-2">Report Unavailable</h2>
-                    <p className="text-muted-foreground text-sm mb-6">{error || "This analysis doesn't exist."}</p>
-                    <Link to="/dashboard" className="bg-primary px-5 py-2.5 rounded-xl text-sm font-semibold text-primary-foreground inline-block">
-                        Back to Dashboard
+            <div className="flex min-h-screen items-center justify-center px-4">
+                <div className="panel ticks max-w-md p-10 text-center">
+                    <AlertCircle size={32} className="mx-auto mb-4 text-danger" />
+                    <h2 className="font-display text-3xl text-foreground">Report unavailable</h2>
+                    <p className="mt-2 text-sm text-muted-foreground">{error || "This analysis doesn't exist."}</p>
+                    <Link to="/dashboard" className="btn btn-ink mt-6">
+                        Back to dashboard
                     </Link>
                 </div>
             </div>
@@ -96,18 +107,20 @@ export default function Report() {
 
     if (analysis.status === "failed") {
         return (
-            <div className="min-h-screen bg-background flex items-center justify-center px-4">
-                <div className="text-center bg-card border border-border rounded-2xl p-10 max-w-md">
-                    <AlertCircle size={48} className="mx-auto text-danger mb-4" />
-                    <h2 className="text-xl font-bold text-foreground mb-2">Analysis Failed</h2>
-                    <p className="text-muted-foreground text-sm mb-2 break-all">{analysis.url}</p>
-                    <p className="text-muted-foreground text-sm mb-6">{analysis.error || "The AI model or website scan encountered an error. Please try again later."}</p>
-                    <div className="flex items-center justify-center gap-3">
-                        <Link to={rerunLink} className="bg-primary px-5 py-2.5 rounded-xl text-sm font-semibold text-primary-foreground inline-block">
-                            Try Again
+            <div className="flex min-h-screen items-center justify-center px-4">
+                <div className="panel ticks max-w-md p-10 text-center">
+                    <AlertCircle size={32} className="mx-auto mb-4 text-danger" />
+                    <h2 className="font-display text-3xl text-foreground">Analysis failed</h2>
+                    <p className="mt-2 break-all font-mono text-xs text-muted-foreground">{analysis.url}</p>
+                    <p className="mt-3 text-sm text-muted-foreground">
+                        {analysis.error || "The AI model or website scan encountered an error. Please try again later."}
+                    </p>
+                    <div className="mt-6 flex items-center justify-center gap-2">
+                        <Link to={rerunLink} className="btn btn-ink">
+                            Try again
                         </Link>
-                        <Link to="/history" className="px-5 py-2.5 rounded-xl text-sm font-medium text-muted-foreground hover:text-foreground border border-border inline-block">
-                            Back to History
+                        <Link to="/history" className="btn btn-ghost">
+                            Back to history
                         </Link>
                     </div>
                 </div>
@@ -141,331 +154,398 @@ export default function Report() {
         );
     };
 
+    const headingTags = ["h1", "h2", "h3", "h4", "h5", "h6"] as const;
+    const maxHeading = Math.max(headings.h1, headings.h2, headings.h3, headings.h4, headings.h5, headings.h6, 1);
+
     return (
-        <div className="min-h-screen pt-16 md:pt-24 bg-background">
-            <div className="max-w-7xl mx-auto px-4 sm:px-6 py-8">
-                {/* Back + Header */}
-                <div className="mb-8">
-                    <Link to="/dashboard" className="inline-flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground mb-4 transition-colors">
-                        <ArrowLeft size={16} />
-                        Back to Dashboard
-                    </Link>
-                    <div className="flex flex-col sm:flex-row sm:items-center gap-3">
-                        <div className="flex-1 min-w-0">
-                            <h1 className="text-2xl font-medium text-foreground truncate">{getHostname(analysis.url)}</h1>
-                            <div className="flex items-center gap-3 mt-1 flex-wrap">
-                                <a href={analysis.url} target="_blank" rel="noopener noreferrer" className="text-sm text-muted-foreground hover:text-primary truncate flex items-center gap-1 transition-colors">
-                                    {analysis.url}
-                                    <ExternalLink size={12} />
-                                </a>
-                                <span className="text-xs text-muted-foreground">
-                                    {new Date(analysis.createdAt).toLocaleDateString()} at {new Date(analysis.createdAt).toLocaleTimeString()}
-                                </span>
-                            </div>
-                        </div>
-                        <div className="flex items-center gap-2 shrink-0">
+        <div className="min-h-screen pt-16 md:pt-24">
+            <div className="mx-auto max-w-7xl px-4 py-10 sm:px-6">
+                <Link
+                    to="/dashboard"
+                    className="mb-6 inline-flex items-center gap-1.5 font-mono text-[11px] uppercase tracking-[0.14em] text-muted-foreground transition-colors hover:text-accent"
+                >
+                    <ArrowLeft size={14} />
+                    Back to dashboard
+                </Link>
+
+                <PageHeader
+                    index="06"
+                    kicker="Report"
+                    title={getHostname(analysis.url)}
+                    description={
+                        <span className="flex flex-wrap items-center gap-x-3 gap-y-1">
+                            <a
+                                href={analysis.url}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="inline-flex items-center gap-1 break-all font-mono text-xs text-muted-foreground transition-colors hover:text-accent"
+                            >
+                                {analysis.url}
+                                <ExternalLink size={11} />
+                            </a>
+                            <span className="font-mono text-[11px] text-muted-foreground">
+                                {new Date(analysis.createdAt).toLocaleDateString()} at{" "}
+                                {new Date(analysis.createdAt).toLocaleTimeString()}
+                            </span>
+                        </span>
+                    }
+                    actions={
+                        <>
                             {issues.length > 0 && (
-                                <button onClick={exportIssues} className="glass px-4 py-2.5 rounded-xl text-sm font-medium flex items-center gap-2 hover:bg-muted/50 transition-all text-foreground" id="report-export-btn">
-                                    <Download size={16} />
-                                    Export Issues
+                                <button type="button" onClick={exportIssues} className="btn btn-ghost" id="report-export-btn">
+                                    <Download size={14} />
+                                    Export issues
                                 </button>
                             )}
-                            <Link to={rerunLink} className="glass px-4 py-2.5 rounded-xl text-sm font-medium flex items-center gap-2 hover:bg-muted/50 transition-all text-foreground">
-                                <RefreshCw size={16} />
+                            <Link to={rerunLink} className="btn btn-ink">
+                                <RefreshCw size={14} />
                                 Re-analyze
                             </Link>
-                        </div>
-                    </div>
-                </div>
+                        </>
+                    }
+                />
 
-                {/* Score Hero */}
-                <div className="bg-card border border-border rounded-2xl p-6 sm:p-8 mb-6">
-                    <div className="flex flex-col md:flex-row items-center gap-8">
-                        {/* Overall Score */}
-                        <ScoreGauge score={analysis.overallScore} size={160} strokeWidth={12} label="Overall Score" />
+                {/* Score hero */}
+                <div className="panel ticks mb-8 p-6 sm:p-8">
+                    <div className="flex flex-col items-center gap-8 md:flex-row">
+                        <ScoreGauge score={analysis.overallScore} size={170} label="Overall score" />
 
-                        {/* Category Scores */}
-                        <div className="flex-1 w-full">
-                            <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
-                                {[
-                                    { label: "SEO", value: categories.seo, icon: <Search size={18} /> },
-                                    { label: "Performance", value: categories.performance, icon: <Clock size={18} /> },
-                                    { label: "Accessibility", value: categories.accessibility, icon: <Globe size={18} /> },
-                                    { label: "Best Practices", value: categories.bestPractices, icon: <Tag size={18} /> },
-                                ].map((cat) => (
-                                    <div key={cat.label} className={`rounded-xl p-4 border text-center ${getScoreBgClass(cat.value)}`}>
-                                        <div className="flex items-center justify-center gap-1.5 mb-2 text-muted-foreground/80">
-                                            {cat.icon}
-                                            <span className="text-xs font-medium">{cat.label}</span>
-                                        </div>
-                                        <p className={`text-2xl font-bold ${getScoreClass(cat.value)}`}>{cat.value}</p>
-                                    </div>
-                                ))}
+                        <div className="w-full flex-1">
+                            <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+                                {CATEGORIES.map((category) => {
+                                    const value = categories[category.key];
+                                    return (
+                                        <TiltCard key={category.key} max={6} className="h-full">
+                                            <div className={`flex h-full flex-col border p-4 ${getScoreBgClass(value)}`}>
+                                                <p className="label text-[10px]">{category.label}</p>
+                                                <p className={`num lift-2 mt-3 text-4xl ${getScoreClass(value)}`}>{value}</p>
+                                            </div>
+                                        </TiltCard>
+                                    );
+                                })}
                             </div>
 
-                            {/* Quick Stats */}
-                            <div className="grid grid-cols-3 gap-3 mt-4">
-                                <div className="bg-muted/30 border border-border rounded-xl p-3 text-center">
-                                    <p className="text-lg font-bold text-primary">{analysis.loadTime}ms</p>
-                                    <p className="text-[10px] text-muted-foreground">Load Time</p>
+                            <dl className="mt-4 grid grid-cols-3 gap-4 border-t border-border pt-4">
+                                <div>
+                                    <dt className="label">Load time</dt>
+                                    <dd className="mt-1 font-mono text-sm text-foreground">{analysis.loadTime} ms</dd>
                                 </div>
-                                <div className="bg-muted/30 border border-border rounded-xl p-3 text-center">
-                                    <p className="text-lg font-bold text-foreground">{Math.round(analysis.pageSize / 1024)}KB</p>
-                                    <p className="text-[10px] text-muted-foreground">Page Size</p>
+                                <div>
+                                    <dt className="label">Page size</dt>
+                                    <dd className="mt-1 font-mono text-sm text-foreground">
+                                        {Math.round(analysis.pageSize / 1024)} KB
+                                    </dd>
                                 </div>
-                                <div className="bg-muted/30 border border-border rounded-xl p-3 text-center">
-                                    <p className="text-lg font-bold text-accent">{analysis.wordCount.toLocaleString()}</p>
-                                    <p className="text-[10px] text-muted-foreground">Words</p>
+                                <div>
+                                    <dt className="label">Words</dt>
+                                    <dd className="mt-1 font-mono text-sm text-foreground">
+                                        {analysis.wordCount.toLocaleString()}
+                                    </dd>
                                 </div>
-                            </div>
+                            </dl>
                         </div>
                     </div>
                 </div>
 
                 {/* Tabs */}
-                <div className="flex gap-1 mb-6 overflow-x-auto pb-1" role="tablist">
+                <div className="mb-6 flex gap-1 overflow-x-auto border-b border-border" role="tablist">
                     {tabs.map((tab) => (
                         <button
                             key={tab.id}
+                            type="button"
                             role="tab"
                             aria-selected={activeTab === tab.id}
                             onClick={() => setActiveTab(tab.id)}
-                            className={`px-5 py-2.5 rounded-xl text-sm font-medium transition-all whitespace-nowrap ${activeTab === tab.id ? "bg-primary text-primary-foreground" : "bg-card border border-border text-muted-foreground hover:text-foreground hover:bg-muted/50"}`}
+                            className={`flex items-center gap-2 whitespace-nowrap border-b-2 px-4 py-3 font-mono text-[11px] uppercase tracking-[0.14em] transition-colors ${
+                                activeTab === tab.id
+                                    ? "border-accent text-foreground"
+                                    : "border-transparent text-muted-foreground hover:text-foreground"
+                            }`}
                         >
                             {tab.label}
-                            {tab.id === "issues" && issues.length > 0 && <span className="ml-1.5 px-1.5 py-0.5 rounded-full text-[10px] bg-danger/20 text-danger">{issues.length}</span>}
+                            {tab.id === "issues" && issues.length > 0 && (
+                                <span className="border border-danger/40 px-1 text-[10px] text-danger">{issues.length}</span>
+                            )}
                         </button>
                     ))}
                 </div>
 
-                {/* Tab Content */}
                 <div key={activeTab} role="tabpanel">
                     {activeTab === "overview" && (
-                        <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-                            {/* Issues Summary */}
-                            <div className="bg-card border border-border rounded-2xl p-6">
-                                <h3 className="text-lg font-semibold text-foreground mb-4 flex items-center gap-2">
-                                    <AlertCircle size={20} className="text-danger" />
-                                    Issues Summary
-                                </h3>
-                                <div className="grid grid-cols-3 gap-3">
-                                    <div className="severity-critical rounded-xl p-4 text-center">
-                                        <p className="text-2xl font-bold">{criticalCount}</p>
-                                        <p className="text-xs mt-1">Critical</p>
+                        <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
+                            <section className="panel p-6">
+                                <div className="index-rule">
+                                    <strong>A</strong>
+                                    <span>Issues summary</span>
+                                </div>
+
+                                <div className="mt-5 grid grid-cols-3 gap-3">
+                                    <div className="severity-critical border p-4">
+                                        <p className="num text-4xl">{criticalCount}</p>
+                                        <p className="label mt-2 text-[10px]">Critical</p>
                                     </div>
-                                    <div className="severity-warning rounded-xl p-4 text-center">
-                                        <p className="text-2xl font-bold">{warningCount}</p>
-                                        <p className="text-xs mt-1">Warnings</p>
+                                    <div className="severity-warning border p-4">
+                                        <p className="num text-4xl">{warningCount}</p>
+                                        <p className="label mt-2 text-[10px]">Warnings</p>
                                     </div>
-                                    <div className="severity-info rounded-xl p-4 text-center">
-                                        <p className="text-2xl font-bold">{infoCount}</p>
-                                        <p className="text-xs mt-1">Info</p>
+                                    <div className="severity-info border p-4">
+                                        <p className="num text-4xl">{infoCount}</p>
+                                        <p className="label mt-2 text-[10px]">Info</p>
                                     </div>
                                 </div>
 
                                 {issues.length > 0 && (
-                                    <div className="mt-4 space-y-2">
+                                    <div className="mt-5 space-y-2">
                                         {issues.slice(0, 3).map((issue, i) => (
-                                            <IssueCard key={i} issue={issue} />
+                                            <IssueCard key={i} issue={issue} index={i} />
                                         ))}
                                         {issues.length > 3 && (
-                                            <button onClick={() => setActiveTab("issues")} className="w-full text-center text-sm text-primary hover:underline py-2">
+                                            <button
+                                                type="button"
+                                                onClick={() => setActiveTab("issues")}
+                                                className="w-full py-2 text-center font-mono text-[11px] uppercase tracking-[0.12em] text-accent hover:underline"
+                                            >
                                                 View all {issues.length} issues →
                                             </button>
                                         )}
                                     </div>
                                 )}
-                            </div>
+                            </section>
 
-                            {/* Links & Images */}
                             <div className="space-y-6">
-                                <div className="bg-card border border-border rounded-2xl p-6">
-                                    <h3 className="text-lg font-semibold text-foreground mb-4 flex items-center gap-2">
-                                        <Link2 size={20} className="text-primary" />
-                                        Links Analysis
-                                    </h3>
-                                    <div className="grid grid-cols-3 gap-3">
-                                        <div className="glass rounded-xl p-4 text-center">
-                                            <p className="text-2xl font-bold text-primary">{links.internal}</p>
-                                            <p className="text-xs text-muted-foreground">Internal</p>
-                                        </div>
-                                        <div className="glass rounded-xl p-4 text-center">
-                                            <p className="text-2xl font-bold text-foreground">{links.external}</p>
-                                            <p className="text-xs text-muted-foreground">External</p>
-                                        </div>
-                                        <div className="glass rounded-xl p-4 text-center">
-                                            <p className="text-2xl font-bold text-accent">{links.total}</p>
-                                            <p className="text-xs text-muted-foreground">Total</p>
-                                        </div>
+                                <section className="panel p-6">
+                                    <div className="index-rule">
+                                        <strong>B</strong>
+                                        <span>Links</span>
                                     </div>
-                                </div>
+                                    <dl className="mt-4">
+                                        <div className="spec">
+                                            <dt>Internal</dt>
+                                            <dd>{links.internal}</dd>
+                                        </div>
+                                        <div className="spec">
+                                            <dt>External</dt>
+                                            <dd>{links.external}</dd>
+                                        </div>
+                                        <div className="spec">
+                                            <dt>Total</dt>
+                                            <dd>{links.total}</dd>
+                                        </div>
+                                    </dl>
+                                </section>
 
-                                <div className="bg-card border border-border rounded-2xl p-6">
-                                    <h3 className="text-lg font-semibold text-foreground mb-4 flex items-center gap-2">
-                                        <Image size={20} className="text-accent" />
-                                        Images Audit
-                                    </h3>
-                                    <div className="grid grid-cols-3 gap-3">
-                                        <div className="glass rounded-xl p-4 text-center">
-                                            <p className="text-2xl font-bold text-foreground">{images.total}</p>
-                                            <p className="text-xs text-muted-foreground">Total</p>
-                                        </div>
-                                        <div className="glass rounded-xl p-4 text-center">
-                                            <p className="text-2xl font-bold text-success">{images.withAlt}</p>
-                                            <p className="text-xs text-muted-foreground">With Alt</p>
-                                        </div>
-                                        <div className="glass rounded-xl p-4 text-center">
-                                            <p className={`text-2xl font-bold ${images.missingAlt > 0 ? "text-danger" : "text-success"}`}>{images.missingAlt}</p>
-                                            <p className="text-xs text-muted-foreground">Missing Alt</p>
-                                        </div>
+                                <section className="panel p-6">
+                                    <div className="index-rule">
+                                        <strong>C</strong>
+                                        <span>Images</span>
                                     </div>
-                                </div>
+                                    <dl className="mt-4">
+                                        <div className="spec">
+                                            <dt>Total</dt>
+                                            <dd>{images.total}</dd>
+                                        </div>
+                                        <div className="spec">
+                                            <dt>With alt text</dt>
+                                            <dd>{images.withAlt}</dd>
+                                        </div>
+                                        <div className="spec">
+                                            <dt>Missing alt</dt>
+                                            <dd className={images.missingAlt > 0 ? "text-danger" : "text-success"}>
+                                                {images.missingAlt}
+                                            </dd>
+                                        </div>
+                                    </dl>
+                                </section>
                             </div>
 
-                            {/* Headings */}
-                            <div className="bg-card border border-border rounded-2xl p-6">
-                                <h3 className="text-lg font-semibold text-foreground mb-4 flex items-center gap-2">
-                                    <Heading size={20} className="text-foreground" />
-                                    Heading Structure
-                                </h3>
-                                <div className="space-y-2">
-                                    {["h1", "h2", "h3", "h4", "h5", "h6"].map((tag) => {
-                                        const count = headings[tag as keyof typeof headings] as number;
-                                        const maxBar = Math.max(headings.h1, headings.h2, headings.h3, headings.h4, headings.h5, headings.h6, 1);
+                            <section className="panel p-6">
+                                <div className="index-rule">
+                                    <strong>D</strong>
+                                    <span>Heading structure</span>
+                                </div>
+
+                                <div className="mt-5 space-y-2">
+                                    {headingTags.map((tag) => {
+                                        const count = headings[tag];
                                         return (
                                             <div key={tag} className="flex items-center gap-3">
-                                                <span className="text-xs font-mono text-muted-foreground w-6 uppercase">{tag}</span>
-                                                <div className="flex-1 h-6 rounded-lg bg-muted overflow-hidden">
-                                                    <div className="h-full rounded-lg gradient-bg transition-all" style={{ width: `${(count / maxBar) * 100}%`, minWidth: count > 0 ? "20px" : "0" }} />
+                                                <span className="w-6 font-mono text-[11px] uppercase text-muted-foreground">{tag}</span>
+                                                <div className="h-5 flex-1 bg-muted">
+                                                    <div
+                                                        className="h-full bg-foreground transition-all"
+                                                        style={{ width: `${(count / maxHeading) * 100}%`, minWidth: count > 0 ? "2px" : "0" }}
+                                                    />
                                                 </div>
-                                                <span className={`text-sm font-bold w-6 text-right ${tag === "h1" && count !== 1 ? "text-danger" : "text-foreground"}`}>{count}</span>
+                                                <span
+                                                    className={`w-6 text-right font-mono text-xs ${
+                                                        tag === "h1" && count !== 1 ? "text-danger" : "text-foreground"
+                                                    }`}
+                                                >
+                                                    {count}
+                                                </span>
                                             </div>
                                         );
                                     })}
                                 </div>
+
                                 {headings.h1Texts && headings.h1Texts.length > 0 && (
-                                    <div className="mt-4 p-3 rounded-xl bg-muted/50 border border-border">
-                                        <p className="text-xs text-muted-foreground mb-1">H1 Text:</p>
+                                    <div className="mt-5 border-t border-border pt-4">
+                                        <p className="label">H1 text</p>
                                         {headings.h1Texts.map((text, i) => (
-                                            <p key={i} className="text-sm text-foreground truncate">
+                                            <p key={i} className="mt-1 truncate text-sm text-foreground">
                                                 {text}
                                             </p>
                                         ))}
                                     </div>
                                 )}
-                            </div>
+                            </section>
 
-                            {/* Keywords */}
-                            <div className="bg-card border border-border rounded-2xl p-6">
-                                <h3 className="text-lg font-semibold text-foreground mb-4 flex items-center gap-2">
-                                    <Type size={20} className="text-warning" />
-                                    Top Keywords
-                                </h3>
+                            <section className="panel p-6">
+                                <div className="index-rule">
+                                    <strong>E</strong>
+                                    <span>Top keywords</span>
+                                </div>
+
                                 {keywords.length > 0 ? (
-                                    <div className="space-y-2">
+                                    <div className="mt-5 space-y-2">
                                         {keywords.map((kw, i) => (
                                             <div key={`${kw.word}-${i}`} className="flex items-center gap-3">
-                                                <span className="text-xs text-muted-foreground w-4">{i + 1}</span>
-                                                <span className="flex-1 text-sm font-medium text-foreground">{kw.word}</span>
-                                                <span className="text-xs text-muted-foreground">{kw.count}×</span>
-                                                <div className="w-16 h-1.5 rounded-full bg-muted overflow-hidden">
-                                                    <div className="h-full rounded-full bg-accent" style={{ width: `${Math.min(kw.density * 10, 100)}%` }} />
+                                                <span className="label w-5 tabular">{String(i + 1).padStart(2, "0")}</span>
+                                                <span className="flex-1 truncate text-sm text-foreground">{kw.word}</span>
+                                                <span className="font-mono text-[11px] text-muted-foreground">{kw.count}×</span>
+                                                <div className="h-1 w-16 bg-muted">
+                                                    <div className="h-full bg-accent" style={{ width: `${Math.min(kw.density * 10, 100)}%` }} />
                                                 </div>
-                                                <span className="text-xs text-muted-foreground w-12 text-right">{kw.density}%</span>
+                                                <span className="w-12 text-right font-mono text-[11px] text-muted-foreground">{kw.density}%</span>
                                             </div>
                                         ))}
                                     </div>
                                 ) : (
-                                    <p className="text-sm text-muted-foreground">No keyword data available.</p>
+                                    <p className="mt-5 text-sm text-muted-foreground">No keyword data available.</p>
                                 )}
-                            </div>
+                            </section>
                         </div>
                     )}
 
                     {activeTab === "meta" && (
-                        <div className="bg-card border border-border rounded-2xl p-6 shadow-sm">
-                            <h3 className="text-lg font-semibold text-foreground mb-6 flex items-center gap-2">
-                                <FileText size={20} className="text-primary" />
-                                Meta Tags Analysis
-                            </h3>
-                            <div className="space-y-4">
+                        <section className="panel p-6">
+                            <div className="index-rule">
+                                <strong>A</strong>
+                                <span>Meta tags</span>
+                            </div>
+
+                            <div className="mt-5 divide-y divide-border">
                                 {[
-                                    { label: "Title", value: metaInfo.title, ideal: "50-60 characters", len: metaInfo.title.length },
-                                    { label: "Description", value: metaInfo.description, ideal: "150-160 characters", len: metaInfo.description.length },
+                                    { label: "Title", value: metaInfo.title, ideal: "50–60 characters", len: metaInfo.title.length },
+                                    {
+                                        label: "Description",
+                                        value: metaInfo.description,
+                                        ideal: "150–160 characters",
+                                        len: metaInfo.description.length,
+                                    },
                                     { label: "Canonical URL", value: metaInfo.canonical },
                                     { label: "Robots", value: metaInfo.robots },
                                     { label: "Viewport", value: metaInfo.viewport },
                                     { label: "Charset", value: metaInfo.charset },
-                                    { label: "OG Title", value: metaInfo.ogTitle },
-                                    { label: "OG Description", value: metaInfo.ogDescription },
-                                    { label: "OG Image", value: metaInfo.ogImage },
-                                    { label: "Twitter Card", value: metaInfo.twitterCard },
+                                    { label: "OG title", value: metaInfo.ogTitle },
+                                    { label: "OG description", value: metaInfo.ogDescription },
+                                    { label: "OG image", value: metaInfo.ogImage },
+                                    { label: "Twitter card", value: metaInfo.twitterCard },
                                 ].map((meta) => (
-                                    <div key={meta.label} className="bg-muted/50 border border-border rounded-xl p-4">
-                                        <div className="flex items-center justify-between mb-1">
-                                            <span className="text-sm font-medium text-foreground">{meta.label}</span>
+                                    <div key={meta.label} className="py-4">
+                                        <div className="flex items-center justify-between gap-3">
+                                            <span className="label">{meta.label}</span>
                                             <div className="flex items-center gap-2">
-                                                {meta.len !== undefined && <span className="text-xs text-muted-foreground">{meta.len} chars</span>}
-                                                {meta.value ? <span className="w-2 h-2 rounded-full bg-success" /> : <span className="w-2 h-2 rounded-full bg-danger" />}
+                                                {meta.len !== undefined && (
+                                                    <span className="font-mono text-[11px] text-muted-foreground">{meta.len} chars</span>
+                                                )}
+                                                <span className={`tag ${meta.value ? "tag-pass" : "tag-fail"}`}>
+                                                    {meta.value ? "Set" : "Missing"}
+                                                </span>
                                             </div>
                                         </div>
-                                        {meta.value ? <p className="text-sm text-muted-foreground break-all">{meta.value}</p> : <p className="text-sm text-danger/60 italic">Missing</p>}
-                                        {meta.ideal && <p className="text-[10px] text-muted-foreground mt-1">Ideal: {meta.ideal}</p>}
+                                        {meta.value ? (
+                                            <p className="mt-2 break-all text-sm text-foreground">{meta.value}</p>
+                                        ) : (
+                                            <p className="mt-2 text-sm italic text-muted-foreground">Not present on this page</p>
+                                        )}
+                                        {meta.ideal && <p className="mt-1 font-mono text-[11px] text-muted-foreground">Ideal: {meta.ideal}</p>}
                                     </div>
                                 ))}
                             </div>
-                        </div>
+                        </section>
                     )}
 
                     {activeTab === "content" && (
-                        <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-                            <div className="bg-card border border-border rounded-2xl p-6">
-                                <h3 className="text-lg font-semibold text-foreground mb-4">Content Stats</h3>
-                                <div className="space-y-4">
-                                    <div className="flex justify-between items-center p-3 bg-muted/50 border border-border rounded-xl">
-                                        <span className="text-sm text-muted-foreground">Word Count</span>
-                                        <span className="font-bold text-foreground">{analysis.wordCount.toLocaleString()}</span>
-                                    </div>
-                                    <div className="flex justify-between items-center p-3 bg-muted/50 border border-border rounded-xl">
-                                        <span className="text-sm text-muted-foreground">Page Size</span>
-                                        <span className="font-bold text-foreground">{Math.round(analysis.pageSize / 1024)} KB</span>
-                                    </div>
-                                    <div className="flex justify-between items-center p-3 bg-muted/50 border border-border rounded-xl">
-                                        <span className="text-sm text-muted-foreground">Load Time</span>
-                                        <span className={`font-bold ${analysis.loadTime < 3000 ? "score-good" : analysis.loadTime < 5000 ? "score-medium" : "score-poor"}`}>{(analysis.loadTime / 1000).toFixed(2)}s</span>
-                                    </div>
-                                    <div className="flex justify-between items-center p-3 bg-muted/50 border border-border rounded-xl">
-                                        <span className="text-sm text-muted-foreground">Total Links</span>
-                                        <span className="font-bold text-foreground">{links.total}</span>
-                                    </div>
-                                    <div className="flex justify-between items-center p-3 bg-muted/50 border border-border rounded-xl">
-                                        <span className="text-sm text-muted-foreground">Total Images</span>
-                                        <span className="font-bold text-foreground">{images.total}</span>
-                                    </div>
-                                    <div className="flex justify-between items-center p-3 bg-muted/50 border border-border rounded-xl">
-                                        <span className="text-sm text-muted-foreground">Total Headings</span>
-                                        <span className="font-bold text-foreground">{headings.h1 + headings.h2 + headings.h3 + headings.h4 + headings.h5 + headings.h6}</span>
-                                    </div>
+                        <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
+                            <section className="panel p-6">
+                                <div className="index-rule">
+                                    <strong>A</strong>
+                                    <span>Content stats</span>
                                 </div>
-                            </div>
+                                <dl className="mt-4">
+                                    <div className="spec">
+                                        <dt>Word count</dt>
+                                        <dd>{analysis.wordCount.toLocaleString()}</dd>
+                                    </div>
+                                    <div className="spec">
+                                        <dt>Page size</dt>
+                                        <dd>{Math.round(analysis.pageSize / 1024)} KB</dd>
+                                    </div>
+                                    <div className="spec">
+                                        <dt>Load time</dt>
+                                        <dd
+                                            className={
+                                                analysis.loadTime < 3000 ? "score-good" : analysis.loadTime < 5000 ? "score-medium" : "score-poor"
+                                            }
+                                        >
+                                            {(analysis.loadTime / 1000).toFixed(2)} s
+                                        </dd>
+                                    </div>
+                                    <div className="spec">
+                                        <dt>Total links</dt>
+                                        <dd>{links.total}</dd>
+                                    </div>
+                                    <div className="spec">
+                                        <dt>Total images</dt>
+                                        <dd>{images.total}</dd>
+                                    </div>
+                                    <div className="spec">
+                                        <dt>Total headings</dt>
+                                        <dd>{headings.h1 + headings.h2 + headings.h3 + headings.h4 + headings.h5 + headings.h6}</dd>
+                                    </div>
+                                </dl>
+                            </section>
 
-                            <div className="bg-card border border-border rounded-2xl p-6">
-                                <h3 className="text-lg font-semibold text-foreground mb-4">Heading Hierarchy</h3>
-                                <div className="space-y-2">
-                                    {["h1", "h2", "h3", "h4", "h5", "h6"].map((tag, i) => {
-                                        const count = headings[tag as keyof typeof headings] as number;
+                            <section className="panel p-6">
+                                <div className="index-rule">
+                                    <strong>B</strong>
+                                    <span>Heading hierarchy</span>
+                                </div>
+
+                                <div className="mt-5 space-y-2">
+                                    {headingTags.map((tag, i) => {
+                                        const count = headings[tag];
                                         return (
-                                            <div key={tag} className="flex items-center gap-3 p-2.5 bg-muted/30 border border-border rounded-lg" style={{ paddingLeft: `${i * 12 + 12}px` }}>
-                                                <span className="text-xs font-mono font-bold text-primary uppercase">&lt;{tag}&gt;</span>
-                                                <span className="text-sm text-muted-foreground flex-1">
+                                            <div
+                                                key={tag}
+                                                className="flex items-center gap-3 border border-border py-2 pr-3"
+                                                style={{ paddingLeft: `${i * 12 + 12}px` }}
+                                            >
+                                                <span className="font-mono text-xs font-medium text-foreground">&lt;{tag}&gt;</span>
+                                                <span className="flex-1 font-mono text-[11px] text-muted-foreground">
                                                     {count} {count === 1 ? "tag" : "tags"}
                                                 </span>
-                                                {tag === "h1" && <span className={`text-xs px-2 py-0.5 rounded-full ${count === 1 ? "score-bg-good text-success" : "score-bg-poor text-danger"}`}>{count === 1 ? "✓ Good" : count === 0 ? "✗ Missing" : "✗ Multiple"}</span>}
+                                                {tag === "h1" && (
+                                                    <span className={`tag ${count === 1 ? "tag-pass" : "tag-fail"}`}>
+                                                        {count === 1 ? "Good" : count === 0 ? "Missing" : "Multiple"}
+                                                    </span>
+                                                )}
                                             </div>
                                         );
                                     })}
                                 </div>
-                            </div>
+                            </section>
                         </div>
                     )}
 
@@ -473,39 +553,42 @@ export default function Report() {
                         <div>
                             {issues.length > 0 ? (
                                 <>
-                                    {/* Issue filters */}
-                                    <div className="flex items-center gap-3 mb-4 flex-wrap" role="group" aria-label="Filter issues by severity">
-                                        <span className="text-sm text-muted-foreground">Filter:</span>
+                                    <div className="mb-4 flex flex-wrap items-center gap-2" role="group" aria-label="Filter issues by severity">
+                                        <span className="label mr-1">Filter</span>
                                         {[
-                                            { id: "all", label: `All ${issues.length}`, className: "bg-muted text-foreground border border-border" },
-                                            { id: "critical", label: `${criticalCount} Critical`, className: "severity-critical" },
-                                            { id: "warning", label: `${warningCount} Warnings`, className: "severity-warning" },
-                                            { id: "info", label: `${infoCount} Info`, className: "severity-info" },
+                                            { id: "all", label: `All ${issues.length}`, className: "border-border text-foreground" },
+                                            { id: "critical", label: `${criticalCount} critical`, className: "severity-critical" },
+                                            { id: "warning", label: `${warningCount} warnings`, className: "severity-warning" },
+                                            { id: "info", label: `${infoCount} info`, className: "severity-info" },
                                         ].map((option) => (
                                             <button
                                                 key={option.id}
+                                                type="button"
                                                 onClick={() => setSeverityFilter(option.id)}
                                                 aria-pressed={severityFilter === option.id}
-                                                className={`px-2.5 py-1 rounded-full text-xs font-semibold transition-opacity ${option.className} ${severityFilter === option.id ? "ring-2 ring-primary/40" : "opacity-60 hover:opacity-100"}`}
+                                                className={`tag border px-2 py-1 transition-opacity ${option.className} ${
+                                                    severityFilter === option.id ? "" : "opacity-55 hover:opacity-100"
+                                                }`}
                                             >
                                                 {option.label}
                                             </button>
                                         ))}
                                     </div>
-                                    <div className="space-y-3">
+
+                                    <div className="space-y-2">
                                         {visibleIssues.map((issue, i) => (
-                                            <IssueCard key={`${severityFilter}-${i}`} issue={issue} />
+                                            <IssueCard key={`${severityFilter}-${i}`} issue={issue} index={i} />
                                         ))}
-                                        {visibleIssues.length === 0 && <p className="text-sm text-muted-foreground text-center py-8">No issues with this severity.</p>}
+                                        {visibleIssues.length === 0 && (
+                                            <p className="py-8 text-center text-sm text-muted-foreground">No issues with this severity.</p>
+                                        )}
                                     </div>
                                 </>
                             ) : (
-                                <div className="bg-card border border-border rounded-2xl p-12 text-center">
-                                    <div className="w-16 h-16 rounded-full bg-success/10 flex items-center justify-center mx-auto mb-4">
-                                        <CheckCircle size={32} className="text-success" />
-                                    </div>
-                                    <h3 className="text-lg font-semibold text-foreground mb-2">No Issues Found!</h3>
-                                    <p className="text-sm text-muted-foreground">Your website is following SEO best practices.</p>
+                                <div className="panel ticks p-12 text-center">
+                                    <CheckCircle size={32} className="mx-auto mb-4 text-success" />
+                                    <h3 className="font-display text-2xl text-foreground">No issues found</h3>
+                                    <p className="mt-2 text-sm text-muted-foreground">Your website is following SEO best practices.</p>
                                 </div>
                             )}
                         </div>

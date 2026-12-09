@@ -1,8 +1,10 @@
 import { useState, useEffect } from "react";
 import { Link } from "react-router-dom";
-import { Clock, Trash2, ExternalLink, Search, AlertCircle, Loader2, Filter, ArrowUpDown } from "lucide-react";
+import { Clock, Trash2, ExternalLink, Search, AlertCircle, Loader2 } from "lucide-react";
 import { toast } from "react-hot-toast";
 import ScoreGauge from "../components/ScoreGauge";
+import PageHeader from "../components/PageHeader";
+import ConfirmDialog from "../components/ConfirmDialog";
 import { useApp } from "../context/AppContext";
 import { usePolling } from "../lib/usePolling";
 import { getErrorMessage, getHostname, getScoreClass } from "../lib/utils";
@@ -18,12 +20,20 @@ interface Result {
     totalPages: number;
 }
 
+const CATEGORIES = [
+    { key: "seo", label: "SEO" },
+    { key: "performance", label: "Perf" },
+    { key: "accessibility", label: "A11y" },
+    { key: "bestPractices", label: "Best" },
+] as const;
+
 export default function History() {
     const { api } = useApp();
     usePageTitle("Analysis history");
     const [result, setResult] = useState<Result | null>(null);
     const [page, setPage] = useState(1);
     const [deleting, setDeleting] = useState<string | null>(null);
+    const [pendingDelete, setPendingDelete] = useState<AnalysisSummary | null>(null);
     const [searchInput, setSearchInput] = useState("");
     const [searchQuery, setSearchQuery] = useState("");
     const [statusFilter, setStatusFilter] = useState("all");
@@ -87,169 +97,188 @@ export default function History() {
     const hasRunning = analyses.some((a) => a.status === "processing" || a.status === "pending");
     usePolling(() => setReloadCount((count) => count + 1), hasRunning, 4000);
 
-    const handleDelete = async (id: string) => {
-        if (!confirm("Delete this analysis?")) return;
-        setDeleting(id);
+    const confirmDelete = async () => {
+        if (!pendingDelete) return;
+        const target = pendingDelete;
+        setDeleting(target._id);
         try {
-            await api.delete(`/api/analysis/${id}`);
+            await api.delete(`/api/analysis/${target._id}`);
             toast.success("Analysis deleted");
             setReloadCount((count) => count + 1);
         } catch (error) {
             toast.error(getErrorMessage(error, "Couldn't delete this analysis."));
         } finally {
             setDeleting(null);
+            setPendingDelete(null);
         }
     };
 
     return (
-        <div className="min-h-screen pt-16 md:pt-24 bg-background">
-            <div className="max-w-7xl mx-auto px-4 sm:px-6 py-8">
-                {/* Header */}
-                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-8">
-                    <div>
-                        <h1 className="text-2xl sm:text-3xl font-medium text-foreground">
-                            Analysis <span className="gradient-text">History</span>
-                        </h1>
-                        <p className="text-muted-foreground text-sm mt-1">View and manage all your past SEO analyses.</p>
-                    </div>
-                    <Link to="/analyze" className="bg-primary px-5 py-2.5 rounded-xl text-sm font-semibold text-primary-foreground hover:opacity-90 transition-opacity self-start">
-                        New Analysis
-                    </Link>
-                </div>
+        <div className="min-h-screen pt-16 md:pt-24">
+            <div className="mx-auto max-w-7xl px-4 py-10 sm:px-6">
+                <PageHeader
+                    index="04"
+                    kicker="History"
+                    title={
+                        <>
+                            Analysis <span className="phrase text-accent">history</span>
+                        </>
+                    }
+                    description="Every scan you have run, with its score and the issues it found."
+                    actions={
+                        <Link to="/analyze" className="btn btn-ink">
+                            New analysis
+                        </Link>
+                    }
+                />
 
-                {/* Filters Row */}
-                <div className="mb-6 flex flex-col md:flex-row gap-3">
-                    <div className="glass rounded-xl px-4 py-2.5 flex items-center gap-2 flex-1">
-                        <Search size={18} className="text-muted-foreground" />
-                        <input type="text" value={searchInput} onChange={(e) => setSearchInput(e.target.value)} placeholder="Search by URL..." aria-label="Search analyses by URL" className="bg-transparent text-sm text-foreground placeholder-muted-foreground outline-none flex-1" id="history-search-input" />
+                <div className="mb-6 flex flex-col gap-3 md:flex-row">
+                    <div className="flex flex-1 items-center gap-2 border border-border bg-card px-3 py-2">
+                        <Search size={16} className="shrink-0 text-muted-foreground" />
+                        <input
+                            type="text"
+                            value={searchInput}
+                            onChange={(e) => setSearchInput(e.target.value)}
+                            placeholder="Search by URL"
+                            aria-label="Search analyses by URL"
+                            className="w-full bg-transparent text-sm text-foreground placeholder-muted-foreground outline-none"
+                            id="history-search-input"
+                        />
                     </div>
 
                     <div className="flex gap-3">
-                        <div className="glass rounded-xl px-4 py-2.5 flex items-center gap-2">
-                            <Filter size={16} className="text-muted-foreground" />
-                            <select
-                                value={statusFilter}
-                                onChange={(e) => {
-                                    setStatusFilter(e.target.value);
-                                    setPage(1);
-                                }}
-                                aria-label="Filter by status"
-                                className="bg-transparent text-sm text-foreground outline-none appearance-none pr-4 cursor-pointer"
-                                id="history-status-filter"
-                            >
-                                <option value="all" className="bg-background">
-                                    All Status
-                                </option>
-                                <option value="completed" className="bg-background">
-                                    Completed
-                                </option>
-                                <option value="processing" className="bg-background">
-                                    Processing
-                                </option>
-                                <option value="failed" className="bg-background">
-                                    Failed
-                                </option>
-                            </select>
-                        </div>
-                        <div className="glass rounded-xl px-4 py-2.5 flex items-center gap-2">
-                            <ArrowUpDown size={16} className="text-muted-foreground" />
-                            <select
-                                value={sortBy}
-                                onChange={(e) => {
-                                    setSortBy(e.target.value);
-                                    setPage(1);
-                                }}
-                                aria-label="Sort analyses"
-                                className="bg-transparent text-sm text-foreground outline-none appearance-none pr-4 cursor-pointer"
-                                id="history-sort"
-                            >
-                                <option value="newest" className="bg-background">
-                                    Newest First
-                                </option>
-                                <option value="oldest" className="bg-background">
-                                    Oldest First
-                                </option>
-                                <option value="score_high" className="bg-background">
-                                    Highest Score
-                                </option>
-                                <option value="score_low" className="bg-background">
-                                    Lowest Score
-                                </option>
-                            </select>
-                        </div>
+                        <select
+                            value={statusFilter}
+                            onChange={(e) => {
+                                setStatusFilter(e.target.value);
+                                setPage(1);
+                            }}
+                            aria-label="Filter by status"
+                            className="field w-auto"
+                            id="history-status-filter"
+                        >
+                            <option value="all">All status</option>
+                            <option value="completed">Completed</option>
+                            <option value="processing">Processing</option>
+                            <option value="failed">Failed</option>
+                        </select>
+
+                        <select
+                            value={sortBy}
+                            onChange={(e) => {
+                                setSortBy(e.target.value);
+                                setPage(1);
+                            }}
+                            aria-label="Sort analyses"
+                            className="field w-auto"
+                            id="history-sort"
+                        >
+                            <option value="newest">Newest first</option>
+                            <option value="oldest">Oldest first</option>
+                            <option value="score_high">Highest score</option>
+                            <option value="score_low">Lowest score</option>
+                        </select>
                     </div>
                 </div>
 
-                {/* List */}
                 {loading ? (
-                    <div className="flex items-center justify-center py-30">
-                        <div className="size-7 border-2 border-primary border-t-transparent rounded-full animate-spin" />
+                    <div className="flex items-center justify-center py-24">
+                        <div className="spinner" />
                     </div>
                 ) : analyses.length === 0 ? (
-                    <div className="glass rounded-2xl p-12 text-center">
-                        <Search size={48} className="mx-auto text-muted-foreground mb-4 opacity-50" />
-                        <h3 className="text-lg font-semibold text-foreground mb-2">{hasFilters ? "No matching analyses" : "No analyses yet"}</h3>
-                        <p className="text-sm text-muted-foreground">{hasFilters ? "Try a different search term or filter." : "Run your first SEO analysis to see it here."}</p>
+                    <div className="panel ticks p-12 text-center">
+                        <h3 className="font-display text-2xl text-foreground">
+                            {hasFilters ? "No matching analyses" : "No analyses yet"}
+                        </h3>
+                        <p className="mt-2 text-sm text-muted-foreground">
+                            {hasFilters ? "Try a different search term or filter." : "Run your first SEO analysis to see it here."}
+                        </p>
                     </div>
                 ) : (
-                    <div className={`space-y-3 transition-opacity ${updating ? "opacity-60" : ""}`}>
-                        {analyses.map((a) => (
-                            <div key={a._id} className="glass rounded-xl p-4 sm:p-5 flex flex-col sm:flex-row items-start sm:items-center gap-4 hover:bg-muted/50 transition-all group">
-                                {/* Score */}
+                    <div className={`divide-y divide-border border-y border-border transition-opacity ${updating ? "opacity-60" : ""}`}>
+                        {analyses.map((analysis) => (
+                            <div
+                                key={analysis._id}
+                                className="group flex flex-col gap-4 py-4 transition-colors hover:bg-muted/30 sm:flex-row sm:items-center sm:px-2"
+                            >
                                 <div className="shrink-0">
-                                    {a.status === "completed" ? (
-                                        <ScoreGauge score={a.overallScore} size={52} strokeWidth={4} />
-                                    ) : a.status === "failed" ? (
-                                        <div className="w-[52px] h-[52px] rounded-full glass flex items-center justify-center">
-                                            <AlertCircle size={20} className="text-danger" />
+                                    {analysis.status === "completed" ? (
+                                        <ScoreGauge score={analysis.overallScore} size={52} />
+                                    ) : analysis.status === "failed" ? (
+                                        <div className="flex size-[52px] items-center justify-center border border-border">
+                                            <AlertCircle size={18} className="text-danger" />
                                         </div>
                                     ) : (
-                                        <div className="w-[52px] h-[52px] rounded-full glass flex items-center justify-center">
-                                            <Loader2 size={20} className="text-primary animate-spin" />
+                                        <div className="flex size-[52px] items-center justify-center border border-border">
+                                            <Loader2 size={18} className="animate-spin text-accent" />
                                         </div>
                                     )}
                                 </div>
 
-                                {/* URL + Meta */}
-                                <div className="flex-1 min-w-0">
-                                    <Link to={`/report/${a._id}`} className="text-sm font-medium text-foreground hover:text-primary transition-colors truncate block">
-                                        {getHostname(a.url)}
+                                <div className="min-w-0 flex-1">
+                                    <Link
+                                        to={`/report/${analysis._id}`}
+                                        className="block truncate text-sm font-medium text-foreground transition-colors hover:text-accent"
+                                    >
+                                        {getHostname(analysis.url)}
                                     </Link>
-                                    <p className="text-xs text-muted-foreground truncate mt-0.5">{a.url}</p>
-                                    <div className="flex items-center gap-3 mt-1.5">
-                                        <span className="text-xs text-muted-foreground flex items-center gap-1">
-                                            <Clock size={12} />
-                                            {new Date(a.createdAt).toLocaleDateString()}
+                                    <p className="truncate font-mono text-[11px] text-muted-foreground">{analysis.url}</p>
+
+                                    <div className="mt-2 flex flex-wrap items-center gap-3">
+                                        <span className="flex items-center gap-1 font-mono text-[11px] text-muted-foreground">
+                                            <Clock size={11} />
+                                            {new Date(analysis.createdAt).toLocaleDateString()}
                                         </span>
-                                        <span className={`text-xs px-2 py-0.5 rounded-full ${a.status === "completed" ? "bg-success/10 text-success" : a.status === "failed" ? "bg-danger/10 text-danger" : "bg-primary/10 text-primary"}`}>{a.status}</span>
+                                        <span
+                                            className={`tag ${
+                                                analysis.status === "completed"
+                                                    ? "tag-pass"
+                                                    : analysis.status === "failed"
+                                                      ? "tag-fail"
+                                                      : "tag-signal"
+                                            }`}
+                                        >
+                                            {analysis.status}
+                                        </span>
                                     </div>
-                                    {a.status === "failed" && a.error && <p className="text-xs text-muted-foreground mt-1.5">{a.error}</p>}
+
+                                    {analysis.status === "failed" && analysis.error && (
+                                        <p className="mt-2 text-xs text-muted-foreground">{analysis.error}</p>
+                                    )}
                                 </div>
 
-                                {/* Category scores */}
-                                {a.status === "completed" && a.categories && (
-                                    <div className="hidden lg:grid grid-cols-4 gap-4">
-                                        {[
-                                            { label: "SEO", value: a.categories.seo },
-                                            { label: "Perf", value: a.categories.performance },
-                                            { label: "A11y", value: a.categories.accessibility },
-                                            { label: "BP", value: a.categories.bestPractices },
-                                        ].map((c) => (
-                                            <div key={c.label} className="text-center w-12">
-                                                <p className={`text-sm font-bold ${getScoreClass(c.value)}`}>{c.value}</p>
-                                                <p className="text-[10px] text-muted-foreground">{c.label}</p>
-                                            </div>
-                                        ))}
+                                {analysis.status === "completed" && analysis.categories && (
+                                    <div className="hidden gap-6 lg:flex">
+                                        {CATEGORIES.map((category) => {
+                                            const value = analysis.categories?.[category.key] ?? 0;
+                                            return (
+                                                <div key={category.key} className="w-12 text-center">
+                                                    <p className={`num text-xl ${getScoreClass(value)}`}>{value}</p>
+                                                    <p className="label mt-1 text-[10px]">{category.label}</p>
+                                                </div>
+                                            );
+                                        })}
                                     </div>
                                 )}
 
-                                {/* Actions */}
-                                <div className="flex items-center gap-2 shrink-0">
-                                    <Link to={`/report/${a._id}`} className="p-2 rounded-lg hover:bg-muted text-muted-foreground hover:text-primary transition-all" title="View Report" aria-label={`View report for ${getHostname(a.url)}`}>
-                                        <ExternalLink size={16} />
+                                <div className="flex shrink-0 items-center gap-1">
+                                    <Link
+                                        to={`/report/${analysis._id}`}
+                                        className="flex size-9 items-center justify-center border border-transparent text-muted-foreground transition-colors hover:border-border hover:text-accent"
+                                        title="View report"
+                                        aria-label={`View report for ${getHostname(analysis.url)}`}
+                                    >
+                                        <ExternalLink size={15} />
                                     </Link>
-                                    <button onClick={() => handleDelete(a._id)} disabled={deleting === a._id} className="p-2 rounded-lg hover:bg-danger/10 text-muted-foreground hover:text-danger transition-all disabled:opacity-50" title="Delete" aria-label={`Delete analysis of ${getHostname(a.url)}`}>
-                                        {deleting === a._id ? <Loader2 size={16} className="animate-spin" /> : <Trash2 size={16} />}
+                                    <button
+                                        type="button"
+                                        onClick={() => setPendingDelete(analysis)}
+                                        disabled={deleting === analysis._id}
+                                        className="flex size-9 items-center justify-center border border-transparent text-muted-foreground transition-colors hover:border-border hover:text-danger disabled:opacity-50"
+                                        title="Delete"
+                                        aria-label={`Delete analysis of ${getHostname(analysis.url)}`}
+                                    >
+                                        {deleting === analysis._id ? <Loader2 size={15} className="animate-spin" /> : <Trash2 size={15} />}
                                     </button>
                                 </div>
                             </div>
@@ -257,21 +286,47 @@ export default function History() {
                     </div>
                 )}
 
-                {/* Pagination */}
                 {totalPages > 1 && (
-                    <div className="flex items-center justify-center gap-2 mt-8">
-                        <button onClick={() => setPage((p) => Math.max(1, p - 1))} disabled={page === 1} className="px-4 py-2 rounded-xl glass text-sm text-foreground disabled:opacity-30 hover:bg-muted/50 transition-all">
+                    <div className="mt-8 flex items-center justify-center gap-2">
+                        <button
+                            type="button"
+                            onClick={() => setPage((p) => Math.max(1, p - 1))}
+                            disabled={page === 1}
+                            className="btn btn-ghost"
+                        >
                             Previous
                         </button>
-                        <span className="px-4 py-2 text-sm text-muted-foreground">
+                        <span className="px-4 font-mono text-[11px] text-muted-foreground">
                             Page {page} of {totalPages}
                         </span>
-                        <button onClick={() => setPage((p) => Math.min(totalPages, p + 1))} disabled={page >= totalPages} className="px-4 py-2 rounded-xl glass text-sm text-foreground disabled:opacity-30 hover:bg-muted/50 transition-all">
+                        <button
+                            type="button"
+                            onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
+                            disabled={page >= totalPages}
+                            className="btn btn-ghost"
+                        >
                             Next
                         </button>
                     </div>
                 )}
             </div>
+
+            <ConfirmDialog
+                open={pendingDelete !== null}
+                title="Delete this analysis?"
+                description={
+                    pendingDelete && (
+                        <>
+                            The report for <span className="font-mono text-foreground">{getHostname(pendingDelete.url)}</span> will be
+                            removed permanently. This cannot be undone.
+                        </>
+                    )
+                }
+                confirmLabel="Delete analysis"
+                busy={deleting !== null}
+                onConfirm={confirmDelete}
+                onCancel={() => setPendingDelete(null)}
+            />
         </div>
     );
 }
