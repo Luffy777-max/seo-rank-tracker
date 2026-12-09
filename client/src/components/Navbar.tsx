@@ -11,6 +11,7 @@ export default function Navbar() {
     const navigate = useNavigate();
     const location = useLocation();
     const [mobileOpen, setMobileOpen] = useState(false);
+    const [scrolled, setScrolled] = useState(false);
 
     const loggingOut = useRef(false);
 
@@ -24,6 +25,13 @@ export default function Navbar() {
         loggingOut.current = true;
         navigate("/");
     };
+
+    useEffect(() => {
+        const onScroll = () => setScrolled(window.scrollY > 8);
+        onScroll();
+        window.addEventListener("scroll", onScroll, { passive: true });
+        return () => window.removeEventListener("scroll", onScroll);
+    }, []);
 
     useEffect(() => {
         if (!loggingOut.current) return;
@@ -46,11 +54,11 @@ export default function Navbar() {
     ];
 
     return (
-        <nav className="fixed top-0 w-full bg-background/70 backdrop-blur-lg z-50">
+        <nav className={`fixed top-0 z-50 w-full border-b transition-colors duration-300 ${scrolled ? "border-border bg-background/85 backdrop-blur-xl" : "border-transparent bg-background/60 backdrop-blur-md"}`}>
             <div className="max-w-7xl mx-auto px-4 sm:px-6">
                 <div className="flex items-center justify-between h-16">
                     {/* Logo */}
-                    <Link to="/" className="flex items-center gap-2 group">
+                    <Link to={user ? "/dashboard" : "/"} className="group flex items-center gap-2">
                         <ChartNoAxesColumnIcon />
                         <span className="text-xl tracking-tight text-foreground">Rank Pilot</span>
                     </Link>
@@ -76,7 +84,7 @@ export default function Navbar() {
                         {user ? (
                             <>
                                 <div className="flex items-center gap-2 px-2 py-1.5 rounded-full border border-border bg-card text-sm">
-                                    <div className="w-6 h-6 rounded-full bg-primary flex items-center justify-center text-xs font-bold" style={{ color: "var(--background)" }}>
+                                    <div className="w-6 h-6 rounded-full bg-primary flex items-center justify-center text-xs font-bold text-primary-foreground">
                                         {user.name.charAt(0).toUpperCase()}
                                     </div>
                                     <span className="text-foreground font-medium">{user.name}</span>
@@ -92,7 +100,7 @@ export default function Navbar() {
                                 <Link to="/login" className="px-4 py-2 text-sm font-medium text-muted-foreground hover:text-foreground transition-colors">
                                     Log In
                                 </Link>
-                                <Link to="/register" className="px-5 py-2 rounded-full bg-primary text-sm transition-opacity" style={{ color: "var(--background)" }}>
+                                <Link to="/register" className="px-5 py-2 rounded-full bg-primary text-sm text-primary-foreground transition-transform hover:-translate-y-0.5">
                                     Get Started
                                 </Link>
                             </>
@@ -118,7 +126,7 @@ export default function Navbar() {
                         {user ? (
                             <>
                                 <div className="flex items-center gap-3 px-3 py-3 mb-2 bg-muted rounded-lg">
-                                    <div className="w-10 h-10 rounded-full bg-primary flex items-center justify-center text-sm font-bold" style={{ color: "var(--background)" }}>
+                                    <div className="w-10 h-10 rounded-full bg-primary flex items-center justify-center text-sm font-bold text-primary-foreground">
                                         {user.name.charAt(0).toUpperCase()}
                                     </div>
                                     <div>
@@ -155,7 +163,7 @@ export default function Navbar() {
                                 <Link to="/login" onClick={() => setMobileOpen(false)} className="block px-3 py-3 text-sm font-medium text-foreground text-center rounded-lg hover:bg-muted">
                                     Log In
                                 </Link>
-                                <Link to="/register" onClick={() => setMobileOpen(false)} className="block px-3 py-3 text-sm font-semibold text-center rounded-lg bg-primary" style={{ color: "var(--background)" }}>
+                                <Link to="/register" onClick={() => setMobileOpen(false)} className="block rounded-lg bg-primary px-3 py-3 text-center text-sm font-semibold text-primary-foreground">
                                     Get Started
                                 </Link>
                             </div>

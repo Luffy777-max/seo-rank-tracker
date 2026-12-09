@@ -7,6 +7,7 @@ import { useApp } from "../context/AppContext";
 import { usePolling } from "../lib/usePolling";
 import { getErrorMessage, getHostname, getScoreClass } from "../lib/utils";
 import type { AnalysisSummary } from "../types";
+import usePageTitle from "../lib/usePageTitle";
 
 const PAGE_SIZE = 10;
 
@@ -19,6 +20,7 @@ interface Result {
 
 export default function History() {
     const { api } = useApp();
+    usePageTitle("Analysis history");
     const [result, setResult] = useState<Result | null>(null);
     const [page, setPage] = useState(1);
     const [deleting, setDeleting] = useState<string | null>(null);

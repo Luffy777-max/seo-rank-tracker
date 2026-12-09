@@ -5,6 +5,7 @@ import { useApp } from "../context/AppContext";
 import { usePolling } from "../lib/usePolling";
 import { getErrorMessage } from "../lib/utils";
 import type { AnalysisData } from "../types";
+import usePageTitle from "../lib/usePageTitle";
 
 const STEPS = [
     { icon: <GlobeIcon size={22} />, label: "Connecting to browser", desc: "Creating cloud browser session..." },
@@ -39,6 +40,7 @@ export default function Analyze() {
     const redirectTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
     const { api, user, refreshUser } = useApp();
+    usePageTitle("Analyze a website");
     const navigate = useNavigate();
 
     const stopWithError = (message: string) => {

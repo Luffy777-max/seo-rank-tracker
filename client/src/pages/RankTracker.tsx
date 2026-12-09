@@ -7,9 +7,11 @@ import { usePolling } from "../lib/usePolling";
 import { downloadCsv } from "../lib/export";
 import { getErrorMessage, getPositionClass } from "../lib/utils";
 import type { KeywordItem } from "../types";
+import usePageTitle from "../lib/usePageTitle";
 
 export default function RankTracker() {
     const { api } = useApp();
+    usePageTitle("Rank tracker");
     const [keywords, setKeywords] = useState<KeywordItem[]>([]);
     const [loading, setLoading] = useState(true);
     const [showAddModal, setShowAddModal] = useState(false);

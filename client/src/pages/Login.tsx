@@ -4,6 +4,7 @@ import { Mail, Lock, Loader2, ChartNoAxesColumnIcon, User2Icon } from "lucide-re
 import { useApp } from "../context/AppContext";
 import { toast } from "react-hot-toast";
 import { getSafeRedirect } from "../lib/utils";
+import usePageTitle from "../lib/usePageTitle";
 
 const MIN_PASSWORD_LENGTH = 8;
 
@@ -14,6 +15,8 @@ export default function Login({ state }: { state: "login" | "register" }) {
     const [password, setPassword] = useState("");
     const [loading, setLoading] = useState(false);
     const { user, login, register } = useApp();
+
+    usePageTitle(isLoginState ? "Sign in" : "Create account");
 
     const [searchParams] = useSearchParams();
     const redirectTo = getSafeRedirect(searchParams.get("redirect"));

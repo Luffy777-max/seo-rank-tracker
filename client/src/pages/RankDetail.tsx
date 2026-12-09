@@ -8,10 +8,12 @@ import { drawRankChart } from "../lib/rankChart";
 import { downloadCsv, toFileSlug } from "../lib/export";
 import { getErrorMessage, getPositionClass, getPositionTextClass } from "../lib/utils";
 import type { TrackingData } from "../types";
+import usePageTitle from "../lib/usePageTitle";
 
 export default function RankDetail() {
     const { id } = useParams();
     const { api } = useApp();
+    usePageTitle("Keyword ranking");
     const [tracking, setTracking] = useState<TrackingData | null>(null);
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState("");

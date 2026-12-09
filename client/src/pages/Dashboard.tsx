@@ -3,12 +3,15 @@ import { Link, useNavigate } from "react-router-dom";
 import { SearchIcon, ArrowRightIcon, BarChart3Icon, GlobeIcon, TrendingUpIcon, TargetIcon } from "lucide-react";
 import { toast } from "react-hot-toast";
 import AnalysesCard from "../components/AnalysesCard";
+import TiltCard from "../components/TiltCard";
+import usePageTitle from "../lib/usePageTitle";
 import { useApp } from "../context/AppContext";
 import { getErrorMessage, getScoreClass } from "../lib/utils";
 import type { AnalysisStats, AnalysisSummary } from "../types";
 
 export default function Dashboard() {
     const { user, api, refreshUser } = useApp();
+    usePageTitle("Dashboard");
     const navigate = useNavigate();
     const [url, setUrl] = useState("");
     const [analyses, setAnalyses] = useState<AnalysisSummary[]>([]);
@@ -91,42 +94,50 @@ export default function Dashboard() {
 
                 {/* Stats */}
                 <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 mb-10">
-                    <div className="glass rounded-2xl p-5 flex items-center gap-4">
-                        <div className="w-12 h-12 rounded-xl bg-primary/10 flex items-center justify-center text-primary">
-                            <GlobeIcon size={22} />
+                    <TiltCard max={3}>
+                        <div className="flex items-center gap-4 p-5">
+                            <div className="w-12 h-12 rounded-xl bg-primary/10 flex items-center justify-center text-primary">
+                                <GlobeIcon size={22} />
+                            </div>
+                            <div>
+                                <p className="text-2xl font-bold text-foreground">{stats ? stats.total : "—"}</p>
+                                <p className="text-xs text-muted-foreground">Total Scans</p>
+                            </div>
                         </div>
-                        <div>
-                            <p className="text-2xl font-bold text-foreground">{stats ? stats.total : "—"}</p>
-                            <p className="text-xs text-muted-foreground">Total Scans</p>
+                    </TiltCard>
+                    <TiltCard max={3}>
+                        <div className="flex items-center gap-4 p-5">
+                            <div className="w-12 h-12 rounded-xl bg-primary/10 flex items-center justify-center text-primary">
+                                <TrendingUpIcon size={22} />
+                            </div>
+                            <div>
+                                <p className={`text-2xl font-bold ${averageScore === null ? "text-foreground" : getScoreClass(averageScore)}`}>{averageScore ?? "—"}</p>
+                                <p className="text-xs text-muted-foreground">Avg Score</p>
+                            </div>
                         </div>
-                    </div>
-                    <div className="glass rounded-2xl p-5 flex items-center gap-4">
-                        <div className="w-12 h-12 rounded-xl bg-primary/10 flex items-center justify-center text-primary">
-                            <TrendingUpIcon size={22} />
+                    </TiltCard>
+                    <TiltCard max={3}>
+                        <div className="flex items-center gap-4 p-5">
+                            <div className="w-12 h-12 rounded-xl bg-accent/10 flex items-center justify-center text-accent">
+                                <BarChart3Icon size={22} />
+                            </div>
+                            <div>
+                                <p className="text-2xl font-bold text-foreground">{!usage ? "—" : usage.remaining === null ? "∞" : `${usage.remaining} / ${usage.limit}`}</p>
+                                <p className="text-xs text-muted-foreground">Scans Left Today</p>
+                            </div>
                         </div>
-                        <div>
-                            <p className={`text-2xl font-bold ${averageScore === null ? "text-foreground" : getScoreClass(averageScore)}`}>{averageScore ?? "—"}</p>
-                            <p className="text-xs text-muted-foreground">Avg Score</p>
-                        </div>
-                    </div>
-                    <div className="glass rounded-2xl p-5 flex items-center gap-4">
-                        <div className="w-12 h-12 rounded-xl bg-accent/10 flex items-center justify-center text-accent">
-                            <BarChart3Icon size={22} />
-                        </div>
-                        <div>
-                            <p className="text-2xl font-bold text-foreground">{!usage ? "—" : usage.remaining === null ? "∞" : `${usage.remaining} / ${usage.limit}`}</p>
-                            <p className="text-xs text-muted-foreground">Scans Left Today</p>
-                        </div>
-                    </div>
-                    <Link to="/rank-tracker" className="glass rounded-2xl p-5 flex items-center gap-4 hover:bg-muted/50 transition-all">
-                        <div className="w-12 h-12 rounded-xl bg-accent/10 flex items-center justify-center text-accent">
-                            <TargetIcon size={22} />
-                        </div>
-                        <div>
-                            <p className="text-2xl font-bold text-foreground">{keywordCount ?? "—"}</p>
-                            <p className="text-xs text-muted-foreground">Keywords Tracked</p>
-                        </div>
-                    </Link>
+                    </TiltCard>
+                    <TiltCard max={3}>
+                        <Link to="/rank-tracker" className="flex items-center gap-4 p-5 transition-colors hover:bg-muted/40">
+                            <div className="w-12 h-12 rounded-xl bg-accent/10 flex items-center justify-center text-accent">
+                                <TargetIcon size={22} />
+                            </div>
+                            <div>
+                                <p className="text-2xl font-bold text-foreground">{keywordCount ?? "—"}</p>
+                                <p className="text-xs text-muted-foreground">Keywords Tracked</p>
+                            </div>
+                        </Link>
+                    </TiltCard>
                 </div>
 
                 {/* Recent Analyses */}

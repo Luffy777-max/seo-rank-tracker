@@ -40,6 +40,10 @@ export default function App() {
 
     return (
         <>
+            <a href="#main-content" className="skip-link">
+                Skip to content
+            </a>
+
             <Toaster
                 toastOptions={{
                     style: {
@@ -53,6 +57,7 @@ export default function App() {
             {!hideNavbar && <Navbar />}
 
             {/* Keyed by path so an error on one page clears when navigating away */}
+            <main id="main-content">
             <ErrorBoundary key={location.pathname}>
                 <Suspense fallback={<Loading />}>
                     <Routes>
@@ -111,6 +116,7 @@ export default function App() {
                     </Routes>
                 </Suspense>
             </ErrorBoundary>
+            </main>
         </>
     );
 }

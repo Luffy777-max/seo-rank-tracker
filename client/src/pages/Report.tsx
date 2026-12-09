@@ -8,6 +8,7 @@ import { usePolling } from "../lib/usePolling";
 import { downloadCsv, toFileSlug } from "../lib/export";
 import { getErrorMessage, getHostname, getScoreBgClass, getScoreClass } from "../lib/utils";
 import type { AnalysisData, MetaTags } from "../types";
+import usePageTitle from "../lib/usePageTitle";
 
 const emptyMeta: MetaTags = {
     title: "",
@@ -27,6 +28,7 @@ const SEVERITY_ORDER = ["critical", "warning", "info"];
 export default function Report() {
     const { id } = useParams();
     const { api } = useApp();
+    usePageTitle("SEO report");
     const [analysis, setAnalysis] = useState<AnalysisData | null>(null);
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState("");
