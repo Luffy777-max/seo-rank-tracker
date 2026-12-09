@@ -27,16 +27,18 @@ export default class ErrorBoundary extends Component<Props, State> {
         }
 
         return (
-            <div className="min-h-screen bg-background flex items-center justify-center px-4">
-                <div className="text-center bg-card border border-border rounded-2xl p-10 max-w-md" role="alert">
-                    <AlertCircle size={48} className="mx-auto text-danger mb-4" />
-                    <h2 className="text-xl font-bold text-foreground mb-2">Something went wrong</h2>
-                    <p className="text-muted-foreground text-sm mb-6">This page hit an unexpected error. Reloading usually fixes it.</p>
-                    <div className="flex items-center justify-center gap-3">
-                        <button onClick={() => window.location.reload()} className="bg-primary px-5 py-2.5 rounded-xl text-sm font-semibold text-primary-foreground">
+            <div className="flex min-h-screen items-center justify-center bg-background px-4">
+                <div className="panel ticks max-w-md p-10 text-center" role="alert">
+                    <AlertCircle size={32} className="mx-auto mb-4 text-danger" />
+                    <h2 className="font-display text-3xl text-foreground">Something went wrong</h2>
+                    <p className="mt-2 text-sm text-muted-foreground">
+                        This page hit an unexpected error. Reloading usually fixes it.
+                    </p>
+                    <div className="mt-6 flex items-center justify-center gap-2">
+                        <button type="button" onClick={() => window.location.reload()} className="btn btn-ink">
                             Reload page
                         </button>
-                        <a href="/" className="px-5 py-2.5 rounded-xl text-sm font-medium text-muted-foreground hover:text-foreground border border-border">
+                        <a href="/" className="btn btn-ghost">
                             Go home
                         </a>
                     </div>

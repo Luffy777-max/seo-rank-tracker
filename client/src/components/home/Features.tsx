@@ -1,42 +1,51 @@
 import { homeFeaturesData } from "../../assets/assets";
 import Reveal from "../Reveal";
-import TiltCard from "../TiltCard";
+import { useScrollProgress } from "../../lib/motion";
 
 export default function Features() {
+    const listRef = useScrollProgress<HTMLDivElement>();
+
     return (
         <section id="features" className="relative mx-auto max-w-6xl px-4 py-24 sm:py-28">
-            <div className="text-center">
-                <Reveal>
-                    <p className="text-xs uppercase tracking-[0.2em] text-accent">What you get</p>
-                </Reveal>
-                <Reveal delay={70}>
-                    <h2 className="mt-3 text-3xl font-semibold tracking-tight text-foreground sm:text-4xl">
-                        Everything you need to <span className="gradient-text">rank higher</span>
-                    </h2>
-                </Reveal>
-                <Reveal delay={140}>
-                    <p className="mx-auto mt-4 max-w-xl text-muted-foreground">
-                        Six views of the same page — measured from what a real browser rendered,
-                        then explained in plain language.
-                    </p>
-                </Reveal>
-            </div>
-
-            <div className="mt-14 grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3">
-                {homeFeaturesData.map((feature, index) => (
-                    <Reveal key={feature.title} delay={index * 60}>
-                        <TiltCard max={5} className="h-full">
-                            <div className="flex h-full flex-col p-6">
-                                <div className="mb-5 inline-flex size-11 items-center justify-center rounded-xl border border-border bg-muted/50 text-accent">
-                                    {feature.icon}
-                                </div>
-                                <p className="text-[10px] uppercase tracking-[0.16em] text-muted-foreground">{feature.tag}</p>
-                                <h3 className="mt-1 text-lg font-medium text-foreground">{feature.title}</h3>
-                                <p className="mt-2 text-sm leading-relaxed text-muted-foreground">{feature.desc}</p>
-                            </div>
-                        </TiltCard>
+            <div className="grid gap-10 lg:grid-cols-[0.85fr_1.15fr] lg:gap-16">
+                <div className="lg:sticky lg:top-28 lg:self-start">
+                    <Reveal>
+                        <div className="index-rule">
+                            <strong>01</strong>
+                            <span>Signals</span>
+                        </div>
                     </Reveal>
-                ))}
+                    <Reveal delay={70}>
+                        <h2 className="mt-5 font-display text-4xl leading-[1.02] text-foreground sm:text-5xl">
+                            Six readings of the same page.
+                        </h2>
+                    </Reveal>
+                    <Reveal delay={140}>
+                        <p className="mt-4 max-w-sm text-sm leading-relaxed text-muted-foreground">
+                            Measured from what a real browser rendered, then explained in plain language.
+                            Nothing is inferred from a template.
+                        </p>
+                    </Reveal>
+                </div>
+
+                <div ref={listRef} className="scroll-3d divide-y divide-border border-y border-border">
+                    {homeFeaturesData.map((feature, index) => (
+                        <Reveal key={feature.title} delay={index * 60}>
+                            <div className="group grid gap-3 px-2 py-6 transition-colors hover:bg-muted/40 sm:grid-cols-[3rem_1fr_auto] sm:items-baseline sm:gap-6">
+                                <span className="label tabular">{String(index + 1).padStart(2, "0")}</span>
+                                <div>
+                                    <h3 className="font-display text-2xl leading-snug text-foreground transition-colors group-hover:text-accent">
+                                        {feature.title}
+                                    </h3>
+                                    <p className="mt-2 max-w-lg text-sm leading-relaxed text-muted-foreground">
+                                        {feature.desc}
+                                    </p>
+                                </div>
+                                <span className="tag justify-self-start sm:justify-self-end">{feature.tag}</span>
+                            </div>
+                        </Reveal>
+                    ))}
+                </div>
             </div>
         </section>
     );

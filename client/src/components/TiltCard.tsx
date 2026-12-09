@@ -1,9 +1,10 @@
-import type { ReactNode, CSSProperties } from "react";
+import type { CSSProperties, ReactNode } from "react";
 import { useTilt } from "../lib/motion";
 
 /**
- * A card that leans toward the cursor and carries a soft glare.
- * Set `max` to 0 for a flat card that still lifts on hover.
+ * A card that leans toward the cursor and keeps real depth: the surface, the
+ * glare and the content are separate layers, so anything inside marked with
+ * .lift-1 / .lift-2 / .lift-3 floats above the surface while the card tilts.
  */
 export default function TiltCard({
     children,
@@ -21,9 +22,10 @@ export default function TiltCard({
     const ref = useTilt<HTMLDivElement>({ max, lift });
 
     return (
-        <div ref={ref} className={`tilt-card tilt ${className}`} style={style}>
-            <div className="tilt-card-glow" aria-hidden="true" />
-            <div className="relative h-full">{children}</div>
+        <div ref={ref} className={`card3d ${className}`} style={style}>
+            <div className="card3d-surface" aria-hidden="true" />
+            <div className="card3d-glare" aria-hidden="true" />
+            <div className="card3d-body h-full">{children}</div>
         </div>
     );
 }

@@ -10,6 +10,7 @@ import Navbar from "./components/Navbar";
 import ProtectedRoute from "./components/ProtectedRoute";
 import ErrorBoundary from "./components/ErrorBoundary";
 import Loading from "./components/Loading";
+import Ruler from "./components/Ruler";
 
 import Home from "./pages/Home";
 import Login from "./pages/Login";
@@ -44,12 +45,17 @@ export default function App() {
                 Skip to content
             </a>
 
+            {!hideNavbar && <Ruler />}
+
             <Toaster
                 toastOptions={{
                     style: {
                         background: "var(--card)",
                         color: "var(--foreground)",
                         border: "1px solid var(--border)",
+                        borderRadius: "var(--radius)",
+                        fontFamily: "var(--font-mono)",
+                        fontSize: "0.75rem",
                     },
                 }}
             />

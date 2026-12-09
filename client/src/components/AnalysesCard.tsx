@@ -1,53 +1,72 @@
-import { AlertTriangleIcon, ClockIcon } from "lucide-react";
-import ScoreGauge from "./ScoreGauge";
 import { Link } from "react-router-dom";
+import { AlertTriangleIcon } from "lucide-react";
+import ScoreGauge from "./ScoreGauge";
+import TiltCard from "./TiltCard";
 import { getHostname, getScoreClass } from "../lib/utils";
 import type { AnalysisSummary } from "../types";
+
+const CATEGORY_LABELS: Record<string, string> = {
+    seo: "SEO",
+    performance: "Perf",
+    accessibility: "A11y",
+    bestPractices: "Best",
+};
 
 export default function AnalysesCard({ analysis }: { analysis: AnalysisSummary }) {
     const isRunning = analysis.status === "processing" || analysis.status === "pending";
 
     return (
-        <Link to={`/report/${analysis._id}`} className="glass rounded-2xl p-5 hover:bg-muted/50 transition-all group block">
-            <div className="flex items-start justify-between mb-4">
-                <div className="flex-1 min-w-0 mr-3">
-                    <p className="text-sm font-medium text-foreground truncate group-hover:text-primary transition-colors">{getHostname(analysis.url)}</p>
-                    <p className="text-xs text-muted-foreground truncate mt-0.5">{analysis.url}</p>
-                </div>
-                {analysis.status === "completed" ? (
-                    <ScoreGauge score={analysis.overallScore} size={56} strokeWidth={5} />
-                ) : isRunning ? (
-                    <div className="w-14 h-14 rounded-full glass flex items-center justify-center" role="status" aria-label="Analysis in progress">
-                        <div className="w-6 h-6 border-2 border-primary border-t-transparent rounded-full animate-spin" />
-                    </div>
-                ) : (
-                    <div className="w-14 h-14 rounded-full glass flex items-center justify-center" role="img" aria-label="Analysis failed">
-                        <AlertTriangleIcon size={18} className="text-danger" />
-                    </div>
-                )}
-            </div>
-
-            {analysis.status === "completed" && analysis.categories && (
-                <div className="grid grid-cols-4 gap-2">
-                    {[
-                        { label: "SEO", value: analysis.categories.seo },
-                        { label: "Perf", value: analysis.categories.performance },
-                        { label: "A11y", value: analysis.categories.accessibility },
-                        { label: "BP", value: analysis.categories.bestPractices },
-                    ].map((c) => (
-                        <div key={c.label} className="text-center">
-                            <p className={`text-sm font-medium ${getScoreClass(c.value)}`}>{c.value}</p>
-                            <p className="text-[10px] text-muted-foreground">{c.label}</p>
+        <Link to={`/report/${analysis._id}`} className="group block h-full">
+            <TiltCard max={5} className="h-full">
+                <div className="flex h-full flex-col p-5">
+                    <div className="flex items-start justify-between gap-3">
+                        <div className="min-w-0">
+                            <p className="label">Scan</p>
+                            <p className="mt-1 truncate text-base font-medium text-foreground transition-colors group-hover:text-accent">
+                                {getHostname(analysis.url)}
+                            </p>
+                            <p className="mt-0.5 truncate font-mono text-[11px] text-muted-foreground">{analysis.url}</p>
                         </div>
-                    ))}
+
+                        {analysis.status === "completed" ? (
+                            <ScoreGauge score={analysis.overallScore} size={64} />
+                        ) : isRunning ? (
+                            <div className="flex size-16 items-center justify-center border border-border" role="status" aria-label="Analysis in progress">
+                                <div className="spinner" />
+                            </div>
+                        ) : (
+                            <div className="flex size-16 items-center justify-center border border-border" role="img" aria-label="Analysis failed">
+                                <AlertTriangleIcon size={18} className="text-danger" />
+                            </div>
+                        )}
+                    </div>
+
+                    {analysis.status === "completed" && analysis.categories && (
+                        <div className="lift-1 mt-5 grid grid-cols-4 gap-2 border-t border-border pt-4">
+                            {Object.entries(CATEGORY_LABELS).map(([key, label]) => {
+                                const value = analysis.categories?.[key as keyof typeof analysis.categories] ?? 0;
+                                return (
+                                    <div key={key}>
+                                        <p className={`num text-lg ${getScoreClass(value)}`}>{value}</p>
+                                        <p className="label mt-1 text-[10px]">{label}</p>
+                                    </div>
+                                );
+                            })}
+                        </div>
+                    )}
+
+                    {analysis.status === "failed" && (
+                        <p className="mt-5 line-clamp-2 border-t border-border pt-4 text-xs text-danger">
+                            {analysis.error || "This analysis could not be completed."}
+                        </p>
+                    )}
+
+                    <div className="mt-auto flex items-center justify-between pt-5 font-mono text-[11px] text-muted-foreground">
+                        <span className="tabular">{new Date(analysis.createdAt).toLocaleDateString()}</span>
+                        <span className="text-foreground transition-colors group-hover:text-accent">Open report →</span>
+                    </div>
                 </div>
-            )}
-
-            {analysis.status === "failed" && <p className="text-xs text-danger line-clamp-2">{analysis.error || "This analysis could not be completed."}</p>}
-
-            <div className="flex items-center gap-1 mt-4 text-xs text-muted-foreground">
-                <ClockIcon size={12} /> {new Date(analysis.createdAt).toLocaleDateString()}
-            </div>
+            </TiltCard>
         </Link>
     );
 }
